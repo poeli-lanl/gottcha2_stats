@@ -1,962 +1,1063 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8" />
-  <title>GOTTCHA2 db stats</title>
-  <!-- AG Grid Styles -->
-  <link
-    rel="stylesheet"
-    href="https://unpkg.com/ag-grid-community/dist/styles/ag-theme-alpine.css"
-  />
-  <script src="https://d3js.org/d3.v7.min.js"></script>
-  <style>
-    html, body {
-      height: 100%;
-      width: 100%;
-      margin: 0;
-      padding: 0;
-      box-sizing: border-box;
-      font-family: Arial, sans-serif;
-    }
-    .container {
-      display: flex;
-      flex-direction: column;  /* Stack children vertically */
-      width: 100%;
-      height: calc(100vh - 120px); /* Account for header */
-      padding: 1rem;
-      box-sizing: border-box;
-    }
-    .grid-container {
-      width: 100%;    /* Take full width */
-      height: 100%; /* Take full height by default */
-      margin: 0;      /* Remove margins */
-      transition: height 0.2s ease;
-    }
-    .grid-container.with-tree {
-      height: 62vh; /* Reduce height when tree is visible */
-    }
-    .tree-container {
-      width: 100%;    /* Take full width */
-      height: 25vh;   /* 25% viewport height */
-      margin: 0 0 1rem 0;  /* Add bottom margin */
-      border: 1px solid #ddd;
-      border-radius: 10px;
-      overflow: auto;
-      display: none;
-      order: -1;  /* This moves the tree container to the top */
-    }
-    .node circle {
-      fill: #fff;
-      stroke: steelblue;
-      stroke-width: 2px;
-      cursor: pointer;
-    }
-    .node--has-children circle {
-      fill: #f8f8f8;
-    }
-    .node--collapsed circle {
-      fill: #ff5555 !important;  /* Red color for collapsed nodes */
-    }
-    .node text {
-      font: 0.7rem sans-serif;
-    }
-    .link {
-      fill: none;
-      stroke: #ccc;
-      stroke-width: 1px;
-    }
-    .tooltip {
-      position: absolute;
-      padding: 8px;
-      background: rgba(0, 0, 0, 0.8);
-      color: #fff;
-      border-radius: 4px;
-      font-size: 12px;
-      pointer-events: none;
-      opacity: 0;
-      z-index: 1000;
-    }
-    .loading-overlay {
-      display: none;
-      position: absolute;
-      top: 0;
-      left: 0;
-      width: 100%;
-      height: 100%;
-      background: rgba(255, 255, 255, 0.8);
-      z-index: 1000;
-      justify-content: center;
-      align-items: center;
-    }
-    .spinner {
-      width: 50px;
-      height: 50px;
-      border: 5px solid #f3f3f3;
-      border-radius: 50%;
-      border-top: 5px solid #3498db;
-      animation: spin 1s linear infinite;
-    }
-    @keyframes spin {
-      0% { transform: rotate(0deg); }
-      100% { transform: rotate(360deg); }
-    }
-    .toggle-button {
-      position: fixed;
-      top: 20px;
-      right: 20px;
-      padding: 8px 16px;
-      background-color: #3498db;
-      color: white;
-      border: none;
-      border-radius: 4px;
-      cursor: pointer;
-      z-index: 1001;
-      display: block;
-    }
-    #resetButton {
-      right: 100px; /* Position the reset button to the left of the toggle button */
-      background-color: #e7753c; /* Red color to distinguish it */
-    }
-    #resetButton:hover {
-      background-color: #c0392b;
-    }
-    .toggle-button:hover {
-      background-color: #125481;
-    }
-    .toggle-button.visible {
-      display: block;
-    }
-    .db-level-stats {
-        padding: 5px;
-        background: #f8f9fa;
-        display: flex;
-        flex-wrap: wrap;
-        gap: 8px;
-    }
-    .db-level-item {
-        background: white;
-        padding: 4px 10px;
-        border-radius: 10px;
-        border: 1px solid #dee2e6;
-        font-size: 12px;
-        display: flex;
-        align-items: center;
-        gap: 6px;
-    }
-    .db-level-count {
-        background: #3498db;
-        color: white;
-        padding: 2px 6px;
-        border-radius: 7px;
-        font-size: 11px;
-    }
-  </style>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>GOTTCHA2 signature</title>
+<script src="https://cdn.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js"></script>
+<style>
+  :root { --ink:#17191b; --muted:#6e7478; --hair:#d9dddf; --panel:#f7f8f8; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:#fff; color:var(--ink); font-family:Arial, Helvetica, sans-serif; }
+  .page { max-width:1560px; margin:0 auto; padding:22px 26px 34px; }
+  .toolbar { display:flex; flex-wrap:wrap; gap:10px 14px; align-items:end; padding:12px 14px; background:#f7f8f8; border:1px solid #e5e7e8; border-radius:8px; }
+  .control { display:flex; flex-direction:column; gap:4px; }
+  .control label { font-size:10px; text-transform:uppercase; letter-spacing:.09em; color:#666d71; font-weight:700; }
+  select, button, .file-label, input[type=search] { font:12px Arial, Helvetica, sans-serif; border:1px solid #cfd4d6; background:#fff; color:#202326; border-radius:5px; padding:7px 9px; height:32px; }
+  input[type=search] { width:225px; outline:none; }
+  input[type=search]:focus { border-color:#6f777a; box-shadow:0 0 0 2px rgba(65,111,128,.10); }
+  button, .file-label { cursor:pointer; }
+  button:hover:not(:disabled), .file-label:hover { border-color:#8b9296; }
+  button:disabled { cursor:default; opacity:.38; }
+  .button-row { display:flex; gap:6px; }
+  .figure.rotate-enabled { cursor:grab; touch-action:none; }
+  .figure.rotate-enabled.rotating { cursor:grabbing; user-select:none; }
+  .search-wrap { position:relative; }
+  .search-results { display:none; position:absolute; z-index:30; left:0; top:36px; width:390px; max-height:360px; overflow:auto; background:#fff; border:1px solid #cfd4d6; border-radius:6px; box-shadow:0 10px 28px rgba(0,0,0,.13); }
+  .search-item { display:block; width:100%; height:auto; border:0; border-radius:0; border-bottom:1px solid #eef0f1; padding:8px 10px; text-align:left; background:#fff; }
+  .search-item:last-child { border-bottom:0; }
+  .search-item:hover, .search-item.active { background:#f2f6f7; }
+  .search-name { display:block; font-size:12px; font-weight:700; color:#202326; }
+  .search-meta { display:block; margin-top:2px; font-size:9.5px; color:#6d7478; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .search-badge { display:inline-block; margin-left:6px; padding:1px 4px; border-radius:3px; background:#e5e7e8; color:#555c60; font-size:8px; font-weight:700; letter-spacing:.05em; vertical-align:1px; }
+  .search-empty { padding:10px; font-size:11px; color:#6d7478; }
+  .search-summary { padding:6px 10px; font-size:9.5px; color:#60686c; background:#f7f9f9; border-bottom:1px solid #e8ebec; letter-spacing:.01em; }
+  input[type=file] { display:none; }
+  .status { margin-left:auto; align-self:center; font-size:11px; color:#6b7275; }
+  .figure { position:relative; margin-top:12px; border:1px solid #eceeef; background:#fff; }
+  svg { width:100%; height:auto; display:block; }
+  .tooltip { position:fixed; pointer-events:none; opacity:0; z-index:20; max-width:330px; background:rgba(255,255,255,.98); border:1px solid #cfd4d6; box-shadow:0 8px 24px rgba(0,0,0,.10); padding:10px 12px; border-radius:5px; font-size:11px; line-height:1.45; }
+  .tooltip b { font-size:12px; }
+  .tooltip .k { color:#72787c; }
+  .tooltip .path { margin-top:5px; color:#4e5559; font-size:10px; }
+  .error { display:none; margin-top:12px; padding:12px; border:1px solid #d7a7a7; background:#fff7f7; color:#7c2222; font-size:12px; }
+  .data-panel { margin-top:16px; border:1px solid #e2e5e7; border-radius:8px; background:#fff; overflow:hidden; }
+  .table-toolbar { display:flex; flex-wrap:wrap; align-items:end; gap:10px 14px; padding:12px 14px; background:#f7f8f8; border-bottom:1px solid #e2e5e7; }
+  .table-heading { margin-right:auto; min-width:250px; }
+  .table-heading h2 { margin:0 0 3px; font-size:15px; line-height:1.2; }
+  .table-heading p { margin:0; font-size:10.5px; color:#6b7275; }
+  .table-control { display:flex; flex-direction:column; gap:4px; }
+  .table-control label { font-size:10px; text-transform:uppercase; letter-spacing:.09em; color:#666d71; font-weight:700; }
+  #tableSearch { width:260px; }
+  #tablePageSize { min-width:76px; }
+  .table-status { width:100%; font-size:10.5px; color:#666e72; }
+  .table-wrap { overflow:auto; max-height:620px; }
+  table.genome-table { width:100%; border-collapse:separate; border-spacing:0; min-width:1530px; font-size:10.5px; }
+  .genome-table thead th { position:sticky; top:0; z-index:2; padding:0; text-align:left; background:#fff; border-bottom:1px solid #cfd4d6; border-right:1px solid #eef0f1; white-space:nowrap; }
+  .genome-table thead th:last-child { border-right:0; }
+  .sort-button { width:100%; height:auto; min-height:34px; padding:8px 10px; border:0; border-radius:0; background:#fff; text-align:left; font-size:10px; font-weight:700; letter-spacing:.025em; color:#343a3d; }
+  .sort-button:hover { background:#f3f6f7; }
+  .sort-button.active { background:#eef3f4; }
+  .sort-arrow { display:inline-block; width:12px; margin-left:4px; color:#697176; }
+  .genome-table tbody td { padding:7px 10px; border-bottom:1px solid #eef0f1; vertical-align:top; white-space:nowrap; }
+  .genome-table tbody tr:hover td { background:#f8fafb; }
+  .genome-table tbody tr.excluded-row td { color:#71787c; background:#f7f7f7; }
+  .genome-table tbody tr.excluded-row:hover td { background:#f0f1f1; }
+  .genome-table tbody tr.tree-linked:hover td { background:#eef3f5; }
+  .genome-table tbody tr.excluded-row.tree-linked:hover td { background:#eceeee; }
+  .genome-name { font-weight:700; color:#252a2d; max-width:330px; overflow:hidden; text-overflow:ellipsis; }
+  .numeric { text-align:right; font-variant-numeric:tabular-nums; }
+  .role-pill { display:inline-block; padding:2px 6px; border-radius:999px; background:#e2e4e5; color:#555c60; font-size:9px; font-weight:700; }
+  .table-empty { padding:20px 14px !important; color:#6b7275; text-align:center; }
+  .pager { display:flex; gap:6px; align-items:center; }
+</style>
 </head>
 <body>
-  <h3 style="text-align:center;">GOTTCHA2 GTDB_r220_BAVFPtPnPz Stats (species-lvl)</h3>
-  <div class="db-level-stats" id="dbLevelStats"></div>
-  <button id="toggleTree" class="toggle-button">Toggle</button>
-  <button id="resetButton" class="toggle-button">Reset</button>
-  <div class="container">
-    <div class="tree-container" id="treeView"></div>
-    <div class="grid-container ag-theme-alpine" id="myGrid"></div>
+<div class="page">
+  <div class="toolbar">
+    <div class="control">
+      <label for="mode">Node metric</label>
+      <select id="mode">
+        <option value="median" selected>Median per genome</option>
+        <option value="aggregate">Aggregate within taxon</option>
+      </select>
+    </div>
+    <div class="control">
+      <label for="endRank">End rank</label>
+      <select id="endRank">
+        <option value="domain">Domain</option>
+        <option value="phylum">Phylum</option>
+        <option value="class">Class</option>
+        <option value="order">Order</option>
+        <option value="family" selected>Family</option>
+        <option value="genus">Genus</option>
+        <option value="species">Species</option>
+      </select>
+    </div>
+    <div class="control">
+      <label for="labels">Terminal labels</label>
+      <select id="labels">
+        <option>18</option><option selected>32</option><option>48</option><option>64</option><option>96</option><option>128</option>
+      </select>
+    </div>
+    <div class="control">
+      <label for="taxonSearch">Search taxa</label>
+      <div class="search-wrap">
+        <input id="taxonSearch" type="search" autocomplete="off" spellcheck="false" placeholder="e.g. Escherichia, Bacillota…" title="Type 4 or more characters to highlight matching nodes in the current view" aria-label="Search taxa name" aria-expanded="false" aria-controls="taxonSearchResults" />
+        <div id="taxonSearchResults" class="search-results" role="listbox" aria-label="Matching taxa"></div>
+      </div>
+    </div>
+    <div class="control">
+      <label>Subtree view</label>
+      <div class="button-row"><button id="subtreeUp" disabled>Up one rank</button><button id="subtreeReset" disabled>All taxa</button></div>
+    </div>
+    <div class="control">
+      <label>Replace data</label>
+      <label class="file-label" for="fileInput">Load TSV…</label>
+      <input id="fileInput" type="file" accept=".tsv,.txt,text/tab-separated-values,text/plain" />
+    </div>
+    <div class="control"><label>Vector</label><button id="saveSvg">Export SVG</button></div>
+    <div class="control"><label>Raster</label><button id="savePng">Export PNG</button></div>
+    <div id="status" class="status"></div>
   </div>
-  <div class="loading-overlay" id="loadingOverlay">
-    <div class="spinner"></div>
-  </div>
-  <div id="tooltip" class="tooltip"></div>
+  <div id="error" class="error"></div>
+  <div class="figure"><svg id="chart" viewBox="0 0 1600 1600" role="img" aria-label="Radial taxonomy dendrogram encoding signature length by node size and radial bar length, taxonomic domain by node and bar color, signature-to-genome ratio by node and bar alpha, and Excluded-only taxa in grey."></svg></div>
+  <section class="data-panel" aria-label="Genome table">
+    <div class="table-toolbar">
+      <div class="table-heading">
+        <h2>Genome table</h2>
+        <p>Genome records represented by the nodes currently displayed in the tree. Multiple genomes may map to the same terminal taxon node. Search filters all columns; click a column heading to sort.</p>
+      </div>
+      <div class="table-control">
+        <label for="tableSearch">Search table</label>
+        <input id="tableSearch" type="search" autocomplete="off" spellcheck="false" placeholder="Genome, accession, lineage…" />
+      </div>
+      <div class="table-control">
+        <label for="tablePageSize">Rows / page</label>
+        <select id="tablePageSize"><option>50</option><option selected>100</option><option>250</option></select>
+      </div>
+      <div class="table-control">
+        <label>Page</label>
+        <div class="pager"><button id="tablePrev" type="button">Previous</button><button id="tableNext" type="button">Next</button></div>
+      </div>
+      <div id="tableStatus" class="table-status"></div>
+    </div>
+    <div class="table-wrap">
+      <table id="genomeTable" class="genome-table">
+        <thead><tr>
+          <th data-key="Name" data-type="text"><button class="sort-button" type="button">Genome <span class="sort-arrow"></span></button></th>
+          <th data-key="Taxid" data-type="text"><button class="sort-button" type="button">Accession <span class="sort-arrow"></span></button></th>
+          <th data-key="domain" data-type="text"><button class="sort-button" type="button">Domain <span class="sort-arrow"></span></button></th>
+          <th data-key="phylum" data-type="text"><button class="sort-button" type="button">Phylum <span class="sort-arrow"></span></button></th>
+          <th data-key="class" data-type="text"><button class="sort-button" type="button">Class <span class="sort-arrow"></span></button></th>
+          <th data-key="order" data-type="text"><button class="sort-button" type="button">Order <span class="sort-arrow"></span></button></th>
+          <th data-key="family" data-type="text"><button class="sort-button" type="button">Family <span class="sort-arrow"></span></button></th>
+          <th data-key="genus" data-type="text"><button class="sort-button" type="button">Genus <span class="sort-arrow"></span></button></th>
+          <th data-key="species" data-type="text"><button class="sort-button" type="button">Species <span class="sort-arrow"></span></button></th>
+          <th data-key="TotalLength" data-type="number"><button class="sort-button" type="button">Signature (bp) <span class="sort-arrow"></span></button></th>
+          <th data-key="GenomeSize" data-type="number"><button class="sort-button" type="button">Genome size (bp) <span class="sort-arrow"></span></button></th>
+          <th data-key="ratio" data-type="number"><button class="sort-button" type="button">Signature / genome <span class="sort-arrow"></span></button></th>
+          <th data-key="role" data-type="text"><button class="sort-button" type="button">Database role <span class="sort-arrow"></span></button></th>
+        </tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </section>
+</div>
+<div id="tip" class="tooltip"></div>
+<script>
+const RANKS = ["domain","phylum","class","order","family","genus","species"];
+const INPUT_RANKS = RANKS;
+const PREFIX = {domain:/^d__/, phylum:/^p__/, class:/^c__/, order:/^o__/, family:/^f__/, genus:/^g__/, species:/^s__/};
+const DOMAIN_PALETTE = ["#236b82","#c66b46","#668a6b","#7c70a7","#a58345","#6f777a"];
+// Domain identity owns hue. Signature/genome ratio is encoded independently as
+// alpha, so every node/bar remains the exact categorical domain color shown in
+// “Domains in view” while its transparency carries the quantitative ratio.
+const RATIO_GREY = "#4f565a";
+const RATIO_ALPHA_MIN = 0.24;
+const SQUASH_GREY = "#60676b";
+const ALL_TAXA_COLOR = "#dddddd";
+const W=1600,H=1600,CX=800,CY=815;
+const TREE_RADIUS = 490;
+const barBase = 515, barMax = 78, labelR = 610;
+let rows = [];
+let state = {mode:"median", labelCount:32, focusPath:[], endRank:"family", rotationDeg:0};
+const svg=d3.select("#chart"), tip=d3.select("#tip"), status=d3.select("#status"), errorBox=d3.select("#error");
+const figure=d3.select(".figure");
+const subtreeUp=d3.select("#subtreeUp"), subtreeReset=d3.select("#subtreeReset"), endRankSelect=d3.select("#endRank");
+const taxonSearch=d3.select("#taxonSearch"), taxonSearchResults=d3.select("#taxonSearchResults");
+const tableSearch=d3.select("#tableSearch"), tableBody=d3.select("#genomeTable tbody"), tableStatus=d3.select("#tableStatus");
+const tablePrev=d3.select("#tablePrev"), tableNext=d3.select("#tableNext"), tablePageSize=d3.select("#tablePageSize");
+let tableState={query:"",sortKey:"Name",sortDir:"asc",page:0,pageSize:100,viewRows:[]};
+let searchMatches=[], searchActive=-1;
+let squashCacheRows=null, squashCache={explicitRoots:[],fullySquashed:new Set(),coveredRows:new Set()}, searchCacheRows=null, searchCache=[];
+let searchHighlightContext=null;
+let rotationContext=null;
+let rotationDragState=null;
+let tableTreeContext=null;
 
-  <!-- AG Grid Script -->
-  <script src="https://unpkg.com/ag-grid-community/dist/ag-grid-community.min.js"></script>
-  <script>
-    // Add global toggleChildren function
-    function toggleChildren(d) {
-      if (d.children) {
-        d._children = d.children;
-        d.children = null;
-      } else {
-        d.children = d._children;
-        d._children = null;
-      }
+function cleanRank(s, rank){
+  const v=String(s ?? "Unclassified");
+  return v.replace(PREFIX[rank]||/^$/," ").trim();
+}
+function normalize(data){
+  return data.map((d,i)=>{
+    const x={...d};
+    for(const r of INPUT_RANKS) x[r]=(x[r]==null || x[r]==="") ? `Unclassified ${r}` : String(x[r]);
+    x.TotalLength=Math.max(0,+x.TotalLength||0); x.GenomeSize=Math.max(0,+x.GenomeSize||0);
+    x.Note=String(x.Note ?? "").trim();
+    x.DB_level=String(x.DB_level ?? "").trim().toLowerCase();
+    x.__squash=x.Note.toLowerCase()==="squash";
+    x.ratio=x.GenomeSize>0 ? x.TotalLength/x.GenomeSize : NaN;
+    x.__i=i; return x;
+  });
+}
+function validate(data){
+  const cols=new Set(Object.keys(data[0]||{}));
+  const need=[...INPUT_RANKS,"TotalLength","GenomeSize"];
+  return need.filter(c=>!cols.has(c));
+}
+function installRows(parsed, sourceName="TSV"){
+  const miss=validate(parsed);
+  if(miss.length) throw new Error(`Missing required columns: ${miss.join(", ")}`);
+  rows=normalize(parsed);
+  squashCacheRows=null;
+  searchCacheRows=null;
+  state.focusPath=[];
+  state.rotationDeg=0;
+  taxonSearch.property("value","");
+  tableSearch.property("value","");
+  tableState.query=""; tableState.page=0;
+  closeTaxonSearch();
+  errorBox.text("").style("display","none");
+  render();
+}
+
+function defaultTsvFilename(){
+  const pathname=decodeURIComponent(window.location.pathname || "");
+  const htmlName=(pathname.split("/").pop() || "taxonomy_signature_radial_d3.html");
+  const stem=htmlName.replace(/\.html?$/i,"");
+  return `${stem}.tsv`;
+}
+
+async function loadDefaultTsv(){
+  const filename=defaultTsvFilename();
+  status.text(`Loading ${filename}…`);
+  errorBox.text("").style("display","none");
+  try{
+    const url=new URL(filename, window.location.href);
+    url.search="";
+    url.hash="";
+    const response=await fetch(url.href,{cache:"no-store"});
+    if(!response.ok) throw new Error(`HTTP ${response.status} ${response.statusText}`.trim());
+    const parsed=d3.tsvParse(await response.text());
+    installRows(parsed, filename);
+  }catch(err){
+    rows=[];
+    const localHint=window.location.protocol==="file:"
+      ? " Browsers normally block fetch() of sibling files from file:// pages. Serve this folder over HTTP (for example: python3 -m http.server) or use “Load TSV…” to select the file manually."
+      : "";
+    errorBox
+      .text(`Could not automatically load ${filename}: ${err.message}.${localHint}`)
+      .style("display","block");
+    status.text(`Waiting for ${filename}`);
+  }
+}
+
+function pathKey(path){ return JSON.stringify(path||[]); }
+function rowSquashPath(d){
+  if(!d.__squash) return null;
+  let depth=RANKS.indexOf(String(d.DB_level||"").trim().toLowerCase());
+  // If DB_level is absent/unrecognized, use the deepest classified rank in the row.
+  if(depth<0){
+    for(let i=0;i<RANKS.length;i++){
+      const v=String(d[RANKS[i]]||"");
+      if(v && !v.startsWith("Unclassified ")) depth=i;
     }
+  }
+  if(depth<0) return null;
+  return RANKS.slice(0,depth+1).map(r=>d[r]);
+}
+function squashPaths(data){
+  if(data===squashCacheRows) return squashCache;
 
-    // Helper function to parse TSV data into an array of objects
-    function parseTSV(tsv) {
-      const lines = tsv.trim().split('\n');
-      const headers = lines[0].split('\t');
-      return lines.slice(1).map(line => {
-        const values = line.split('\t');
-        const rowObject = {};
-        headers.forEach((header, index) => {
-          const isNumber = !isNaN(values[index]) && values[index] !== '';
-          rowObject[header] = isNumber? Number(values[index]) : values[index];
-        });
-        return rowObject;
-      });
+  // Two-stage squash model:
+  //   1) Note="squash" declares an explicit taxon root using DB_level.
+  //      Every record beneath that taxon is effectively squashed.
+  //   2) An internal node becomes fully squashed when ALL records beneath it
+  //      are effectively squashed. This propagates grey upward only where the
+  //      complete descendant set is covered (e.g. Chordata in the test TSV).
+  // JSON path keys avoid delimiter collisions in unusual taxon names.
+  const explicitByKey=new Map();
+  data.forEach(d=>{
+    const p=rowSquashPath(d);
+    if(p) explicitByKey.set(pathKey(p),p);
+  });
+  const explicitRoots=[...explicitByKey.values()];
+  if(!explicitRoots.length){
+    squashCacheRows=data;
+    squashCache={explicitRoots:[],fullySquashed:new Set(),coveredRows:new Set()};
+    return squashCache;
+  }
+
+  const totals=new Map(), covered=new Map(), coveredRows=new Set();
+  data.forEach((d,rowIndex)=>{
+    const full=RANKS.map(r=>d[r]);
+    const isCovered=explicitRoots.some(root=>pathHasPrefix(full,root));
+    if(isCovered) coveredRows.add(rowIndex);
+    for(let depth=0;depth<full.length;depth++){
+      const p=full.slice(0,depth+1), k=pathKey(p);
+      totals.set(k,(totals.get(k)||0)+1);
+      if(isCovered) covered.set(k,(covered.get(k)||0)+1);
     }
+  });
 
-    // Fetch the TSV file and initialize the grid
-    fetch('GTDB_r220_BAVFPtPnPz_mainTax_repHQ_addG.agg_stats.tsv')
-      .then(response => {
-        if (!response.ok) {
-          throw new Error('Network response was not ok: ' + response.statusText);
-        }
-        return response.text();
-      })
-      .then(tsvData => {
-        const rowData = parseTSV(tsvData);
+  const fullySquashed=new Set();
+  totals.forEach((n,k)=>{
+    if(n>0 && (covered.get(k)||0)===n) fullySquashed.add(k);
+  });
+  squashCacheRows=data;
+  squashCache={explicitRoots,fullySquashed,coveredRows};
+  return squashCache;
+}
+function pathHasPrefix(path,prefix){
+  return path.length>=prefix.length && prefix.every((v,i)=>path[i]===v);
+}
+function pathIsSquashed(path,state){
+  if(!path?.length || !state) return false;
+  const k=pathKey(path);
+  if(state.fullySquashed?.has(k)) return true;
+  return (state.explicitRoots||[]).some(root=>pathHasPrefix(path,root));
+}
+function nodeIsSquashed(node,state){ return pathIsSquashed(node?.data?.path||[],state); }
+function rowIsExcludedOnly(row,state){
+  if(!row || !state?.explicitRoots?.length) return false;
+  const full=RANKS.map(r=>row[r]);
+  return state.explicitRoots.some(root=>pathHasPrefix(full,root));
+}
+function searchIndex(data){
+  if(data===searchCacheRows) return searchCache;
+  const squash=squashPaths(data), seen=new Map();
+  data.forEach(row=>{
+    RANKS.forEach((rank,depth)=>{
+      const path=RANKS.slice(0,depth+1).map(r=>row[r]);
+      const key=path.join("|");
+      if(seen.has(key)) return;
+      const label=cleanRank(row[rank],rank);
+      if(!label || label.startsWith("Unclassified ")) return;
+      seen.set(key,{key,path,rank,depth,label,raw:String(row[rank]||""), squashed:pathIsSquashed(path,squash)});
+    });
+  });
+  searchCacheRows=data; searchCache=[...seen.values()];
+  return searchCache;
+}
+function searchTaxa(query,limit=12){
+  const q=String(query||"").trim().toLowerCase(); if(!q) return [];
+  return searchIndex(rows).map(item=>{
+    const label=item.label.toLowerCase(), raw=item.raw.toLowerCase();
+    let score=99;
+    if(label===q) score=0; else if(label.startsWith(q)) score=1; else if(label.includes(q)) score=2; else if(raw.includes(q)) score=3;
+    return {...item,score};
+  }).filter(d=>d.score<99)
+    .sort((a,b)=>(a.score-b.score)||(a.depth-b.depth)||d3.ascending(a.label,b.label))
+    .slice(0,limit);
+}
+function nodeMatchesSearch(node,query){
+  const q=String(query||"").trim().toLowerCase();
+  if(q.length<=3 || !node?.data) return false;
+  // Search the visible taxon's own display label and raw prefixed taxon name.
+  // Do not use descendant names here: only nodes that themselves match are
+  // highlighted, exactly matching the "current view" requirement.
+  const label=String(node.data.label||"").toLowerCase();
+  const raw=String(node.data.name||"").toLowerCase();
+  return label.includes(q) || raw.includes(q);
+}
+function updateSearchHighlights(query){
+  const ctx=searchHighlightContext;
+  if(!ctx) return 0;
+  const q=String(query||"").trim().toLowerCase();
+  const matches=q.length>3 ? ctx.nodes.filter(n=>nodeMatchesSearch(n,q)) : [];
+  const matchIds=new Set(matches.map(d=>d.uid));
 
-        // Create column definitions based on the TSV header row and first row data
-        const headers = rowData.length ? Object.keys(rowData[0]) : [];
-        const columnDefs = headers.map(header => {
-            const firstValue = rowData[0][header];
-            const isNumber = !isNaN(firstValue) && firstValue !== '';
-            
-            return {
-                field: header,
-                cellDataType: isNumber ? 'number' : 'string',
-                filter: isNumber ? 'agNumberColumnFilter' : 'agTextColumnFilter',
-                valueFormatter: isNumber ? (params) => {
-                    // Format numbers with commas as thousand separators
-                    return params.value.toLocaleString();
-                } : undefined,
-                cellStyle: isNumber ? { textAlign: 'right' } : null
-            };
-        });
+  // Make the match visible even in very dense rings. The original domain hue
+  // and ratio alpha are left untouched: emphasis is only an outline/halo.
+  if(ctx.nodeSel){
+    ctx.nodeSel
+      .attr("stroke",d=>matchIds.has(d.uid)?"#111315":ctx.baseNodeStroke(d))
+      .attr("stroke-width",d=>matchIds.has(d.uid)?3.1:ctx.baseNodeStrokeWidth(d));
+  }
+  if(ctx.terminalLabelSel){
+    ctx.terminalLabelSel
+      .attr("font-weight",d=>matchIds.has(d.uid)?700:null)
+      .attr("font-size",d=>matchIds.has(d.uid)?"11px":null);
+  }
 
-        // Grid options
-        let gridOptions = { // Changed const to let
-          columnDefs: columnDefs,
-          rowData: rowData,
-          pagination: true,
-          paginationPageSize: 100,
-          paginationPageSizeSelector: [50, 100, 200, 500],
-          onGridReady: function(params) {
-            // Add filter changed handler after grid is ready
-            params.api.addEventListener('filterChanged', function() {
-                const filteredNodes = [];
-                params.api.forEachNodeAfterFilter(node => filteredNodes.push(node.data));
-                updateDBLevelStats(filteredNodes);
-            });
-
-            // Initial stats update
-            updateDBLevelStats(rowData);
-          },
-          onCellClicked: function(params) {
-            // Select the row when any cell is clicked
-            params.node.setSelected(true);
-          },
-          // Add row selection options
-          rowSelection: {
-            mode: 'multiRow',
-          },
-          autoSizeStrategy: {
-            type: "fitGridWidth",
-            defaultMinWidth: 10,
-            columnLimits: [
-              {
-                colId: "Name",
-                minWidth: 120,
-              },
-            ],
-          },
-          defaultColDef: {
-            sortable: true,
-            resizable: true,
-          },
-          onRowClicked: async function(event) {
-            const treeContainer = document.getElementById('treeView');
-            const gridContainer = document.getElementById('myGrid');
-            const toggleButton = document.getElementById('toggleTree');
-            
-            // Toggle, loading, and toggle button
-            treeContainer.style.display = 'block';
-            gridContainer.classList.add('with-tree');
-            toggleButton.classList.add('visible');
-            toggleButton.textContent = 'Toggle';
-            showLoading();
-            
-            // Use setTimeout to allow UI to update before heavy computation
-            setTimeout(() => {
-                try {
-                    updateTree(event.data, rowData);
-                    gridOptions.api.sizeColumnsToFit();
-                } finally {
-                    hideLoading();
-                }
-            }, 100);
-          },
-          onFilterChanged: function() {
-            // Get filtered rows and update stats
-            const filteredNodes = [];
-            gridOptions.api.forEachNodeAfterFilter(node => filteredNodes.push(node.data));
-            updateDBLevelStats(filteredNodes);
-          },
-          onSelectionChanged: function(event) {
-            const selectedNodes = event.api.getSelectedNodes();
-            
-            // Check selection limit
-            if (selectedNodes.length > 50) {
-                return;
-            }
-            
-            if (selectedNodes.length === 0) return;
-
-            const treeContainer = document.getElementById('treeView');
-            const gridContainer = document.getElementById('myGrid');
-            const toggleButton = document.getElementById('toggleTree');
-            
-            treeContainer.style.display = 'block';
-            gridContainer.classList.add('with-tree');
-            toggleButton.classList.add('visible');
-            showLoading();
-            
-            setTimeout(() => {
-                try {
-                    updateTreeWithNodes(selectedNodes.map(node => node.data), rowData);
-                    event.api.sizeColumnsToFit();
-                } finally {
-                    hideLoading();
-                }
-            }, 100);
-          }
-        };
-
-        // Initialize AG Grid
-        const gridDiv = document.getElementById('myGrid');
-        window.grid = new agGrid.createGrid(gridDiv, gridOptions);
-
-        // Update DB level stats
-        updateDBLevelStats(rowData);
-      })
-      .catch(error => {
-        console.error('Error fetching or parsing TSV data:', error);
-      });
-
-      // Function to trigger the filter
-      function onQuickFilterChanged() {
-        window.grid.api.onFilterChanged();
-      }
-
-      function buildHierarchy(node, allData) {
-        let tree = {
-          name: node.Name,
-          taxid: node.Taxid,
-          children: []
-        };
-        
-        // Find all immediate children
-        const children = allData.filter(row => row.Parent_taxid === node.Taxid);
-        if (children.length > 0) {
-          tree.children = children.map(child => buildHierarchy(child, allData));
-        }
-        return tree;
-      }
-
-      function findAncestors(node, allData) {
-        let ancestors = [];
-        let current = node;
-        
-        while (current) {
-            let parent = allData.find(row => row.Taxid === current.Parent_taxid);
-            if (parent) {
-                ancestors.unshift(parent);
-                current = parent;
-            } else {
-                break;
-            }
-        }
-        return ancestors;
+  const hits=ctx.layer.selectAll("g.search-hit").data(matches,d=>d.uid).join(
+    enter=>{
+      const h=enter.append("g").attr("class","search-hit");
+      h.append("circle").attr("class","search-hit-halo").attr("fill","none").attr("stroke","#fff").attr("stroke-width",8.5);
+      h.append("circle").attr("class","search-hit-ring").attr("fill","none").attr("stroke","#111315").attr("stroke-width",2.8);
+      return h;
+    },
+    update=>update,
+    exit=>exit.remove()
+  );
+  hits.each(function(d){
+    const isRoot=d===ctx.root;
+    const xy=isRoot ? [CX,CY] : polar(d.x,d.y);
+    const baseR=isRoot ? (ctx.centerRadius ?? (state.focusPath.length?29:25)) : ctx.nodeRadius(d);
+    const r=baseR+5.5;
+    const h=d3.select(this);
+    h.selectAll("circle").attr("cx",xy[0]).attr("cy",xy[1]).attr("r",r);
+  });
+  return matches.length;
+}
+function closeTaxonSearch(){
+  searchMatches=[]; searchActive=-1; taxonSearchResults.style("display","none").html(""); taxonSearch.attr("aria-expanded","false");
+}
+function lineageForSearch(item){
+  return item.path.slice(Math.max(0,item.path.length-3),-1).map((v,i)=>cleanRank(v,RANKS[item.path.length-Math.min(3,item.path.length)+i])).join(" › ");
+}
+function renderTaxonSearch(query){
+  const visibleHits=updateSearchHighlights(query);
+  searchMatches=searchTaxa(query); searchActive=-1; taxonSearchResults.html("");
+  const q=String(query||"").trim();
+  if(!q){ closeTaxonSearch(); return; }
+  taxonSearch.attr("aria-expanded","true"); taxonSearchResults.style("display","block");
+  if(q.length>3){
+    taxonSearchResults.append("div").attr("class","search-summary")
+      .text(`${visibleHits} matching node${visibleHits===1?"":"s"} highlighted in the current view`);
+  }
+  if(!searchMatches.length){ taxonSearchResults.append("div").attr("class","search-empty").text("No matching taxa"); return; }
+  const items=taxonSearchResults.selectAll("button").data(searchMatches,d=>d.key).join("button")
+    .attr("type","button").attr("class","search-item").attr("role","option")
+    .html(d=>`<span class="search-name">${escHtml(d.label)}${d.squashed?'<span class="search-badge">EXCLUDED ONLY</span>':''}</span><span class="search-meta">${escHtml(d.rank.toUpperCase())}${lineageForSearch(d)?' · '+escHtml(lineageForSearch(d)):''}</span>`);
+  items.on("mousedown",event=>event.preventDefault()).on("click",(event,d)=>selectTaxonSearch(d));
+}
+function selectTaxonSearch(item){
+  if(!item) return; taxonSearch.property("value",item.label); closeTaxonSearch(); showSubtree(item.path);
+}
+function updateSearchActive(){
+  taxonSearchResults.selectAll(".search-item").classed("active",(d,i)=>i===searchActive).attr("aria-selected",(d,i)=>i===searchActive?"true":"false");
+  const el=taxonSearchResults.selectAll(".search-item").nodes()[searchActive]; if(el) el.scrollIntoView({block:"nearest"});
+}
+function tableRole(row,squash){ return rowIsExcludedOnly(row,squash) ? "Excluded only" : "Included"; }
+function tableTextValue(row,key,squash){
+  if(key==="role") return tableRole(row,squash);
+  if(INPUT_RANKS.includes(key)) return cleanRank(row[key],key);
+  if(key==="ratio") return Number.isFinite(row.ratio) ? row.ratio : NaN;
+  return row[key] ?? "";
+}
+function tableSearchText(row,squash){
+  return [row.Name,row.Taxid,...INPUT_RANKS.map(r=>cleanRank(row[r],r)),tableRole(row,squash),row.Note]
+    .map(v=>String(v??"").toLowerCase()).join(" ");
+}
+function tableTerminalPath(row){
+  const depth=RANKS.indexOf(state.endRank);
+  return RANKS.slice(0,depth+1).map(r=>row[r]);
+}
+function tableRowsForDisplayedTree(viewRows,terminalKeys){
+  if(!terminalKeys?.size) return [];
+  return (viewRows||[]).filter(row=>terminalKeys.has(pathKey(tableTerminalPath(row))));
+}
+function highlightTableTreeNode(row,on){
+  const ctx=tableTreeContext;
+  if(!ctx || !row) return;
+  const key=pathKey(tableTerminalPath(row));
+  ctx.nodeSel
+    .attr("stroke",d=>on && pathKey(d.data.path)===key ? "#202426" : ctx.baseNodeStroke(d))
+    .attr("stroke-width",d=>on && pathKey(d.data.path)===key ? Math.max(3.2,ctx.baseNodeStrokeWidth(d)) : ctx.baseNodeStrokeWidth(d));
+  ctx.bars
+    .attr("stroke-width",d=>on && pathKey(d.data.path)===key ? 4.1 : (ctx.nodeIsSquashed(d,ctx.squash)?2.25:1.85));
+  if(ctx.centerCircle){
+    const centerMatch=on && pathKey(ctx.root.data.path)===key;
+    ctx.centerCircle.attr("stroke",centerMatch?"#202426":ctx.centerStroke)
+      .attr("stroke-width",centerMatch?3.4:2);
+  }
+}
+function renderGenomeTable(viewRows=tableState.viewRows,squash=squashPaths(rows)){
+  tableState.viewRows=viewRows||[];
+  const q=String(tableState.query||"").trim().toLowerCase();
+  let filtered=q ? tableState.viewRows.filter(row=>tableSearchText(row,squash).includes(q)) : tableState.viewRows.slice();
+  const key=tableState.sortKey, dir=tableState.sortDir==="desc"?-1:1;
+  filtered.sort((a,b)=>{
+    const av=tableTextValue(a,key,squash), bv=tableTextValue(b,key,squash);
+    let cmp;
+    if(key==="TotalLength" || key==="GenomeSize" || key==="ratio"){
+      const an=Number(av), bn=Number(bv);
+      if(!Number.isFinite(an) && !Number.isFinite(bn)) cmp=0;
+      else if(!Number.isFinite(an)) cmp=1;
+      else if(!Number.isFinite(bn)) cmp=-1;
+      else cmp=an-bn;
+    }else{
+      cmp=d3.ascending(String(av).toLowerCase(),String(bv).toLowerCase());
     }
+    if(cmp===0) cmp=d3.ascending(String(a.Name||""),String(b.Name||""));
+    return dir*cmp;
+  });
 
-    function buildCompleteTree(selectedNode, allData) {
-        // Get ancestors
-        const ancestors = findAncestors(selectedNode, allData);
-        
-        // Build tree starting from the topmost ancestor
-        let rootNode = ancestors[0] || selectedNode;
-        let treeData = {
-            name: rootNode.Name,
-            taxid: rootNode.Taxid,
-            children: []
-        };
-        
-        // Function to find and add node to correct position in tree
-        function addNodeToTree(tree, node) {
-            if (tree.taxid === node.Parent_taxid) {
-                tree.children.push({
-                    name: node.Name,
-                    taxid: node.Taxid,
-                    children: []
-                });
-                return true;
-            }
-            for (let child of tree.children) {
-                if (addNodeToTree(child, node)) return true;
-            }
-            return false;
-        }
-        
-        // Add ancestors and selected node to tree
-        for (let i = 1; i < ancestors.length; i++) {
-            addNodeToTree(treeData, ancestors[i]);
-        }
-        addNodeToTree(treeData, selectedNode);
-        
-        // Add all children of selected node
-        function addChildrenRecursively(parentTaxId) {
-            const children = allData.filter(row => row.Parent_taxid === parentTaxId);
-            return children.map(child => ({
-                name: child.Name,
-                taxid: child.Taxid,
-                children: addChildrenRecursively(child.Taxid)
-            }));
-        }
-        
-        // Find selected node in tree and add its children
-        function addSelectedNodeChildren(tree) {
-            if (tree.taxid === selectedNode.Taxid) {
-                tree.children = addChildrenRecursively(tree.taxid);
-                return true;
-            }
-            for (let child of tree.children) {
-                if (addSelectedNodeChildren(child)) return true;
-            }
-            return false;
-        }
-        
-        addSelectedNodeChildren(treeData);
-        return treeData;
+  const pageCount=Math.max(1,Math.ceil(filtered.length/tableState.pageSize));
+  tableState.page=Math.max(0,Math.min(tableState.page,pageCount-1));
+  const start=tableState.page*tableState.pageSize;
+  const pageRows=filtered.slice(start,start+tableState.pageSize);
+
+  tableBody.html("");
+  if(!pageRows.length){
+    tableBody.append("tr").append("td").attr("class","table-empty").attr("colspan",13)
+      .text(q ? "No genomes match the table search." : "No genomes are represented by the currently displayed tree nodes.");
+  }else{
+    const tr=tableBody.selectAll("tr").data(pageRows,d=>d.__i).join("tr")
+      .classed("excluded-row",d=>rowIsExcludedOnly(d,squash))
+      .classed("tree-linked",true)
+      .attr("title",d=>`Tree node: ${cleanRank(d[state.endRank],state.endRank)} (${state.endRank})`)
+      .on("mouseenter",(event,d)=>highlightTableTreeNode(d,true))
+      .on("mouseleave",(event,d)=>highlightTableTreeNode(d,false));
+    tr.each(function(d){
+      const r=d3.select(this);
+      r.append("td").attr("class","genome-name").attr("title",d.Name||"").text(d.Name||d.Taxid||`Genome ${d.__i+1}`);
+      r.append("td").text(d.Taxid||"");
+      for(const rank of INPUT_RANKS) r.append("td").text(cleanRank(d[rank],rank));
+      r.append("td").attr("class","numeric").text(d3.format(",")(d.TotalLength));
+      r.append("td").attr("class","numeric").text(d3.format(",")(d.GenomeSize));
+      r.append("td").attr("class","numeric").text(fmtPct(d.ratio));
+      const role=r.append("td");
+      if(rowIsExcludedOnly(d,squash)) role.append("span").attr("class","role-pill").text("Excluded only");
+      else role.text("Included");
+    });
+  }
+
+  d3.selectAll("#genomeTable th").attr("aria-sort",function(){
+    const k=this.dataset.key;
+    if(k!==tableState.sortKey) return "none";
+    return tableState.sortDir==="asc"?"ascending":"descending";
+  });
+  d3.selectAll("#genomeTable .sort-button")
+    .classed("active",function(){ return this.parentElement.dataset.key===tableState.sortKey; })
+    .select(".sort-arrow").text(function(){
+      const k=this.parentElement.parentElement.dataset.key;
+      return k===tableState.sortKey ? (tableState.sortDir==="asc"?"▲":"▼") : "";
+    });
+
+  const from=filtered.length ? start+1 : 0;
+  const to=Math.min(start+tableState.pageSize,filtered.length);
+  const searchPart=q ? ` after search` : "";
+  tableStatus.text(`Showing ${from.toLocaleString()}–${to.toLocaleString()} of ${filtered.length.toLocaleString()} genomes${searchPart} · ${tableState.viewRows.length.toLocaleString()} genomes in current subtree · page ${tableState.page+1} of ${pageCount}`);
+  tablePrev.property("disabled",tableState.page<=0);
+  tableNext.property("disabled",tableState.page>=pageCount-1 || filtered.length===0);
+}
+
+function groupedNode(data, depth=0, path=[], endDepth=RANKS.length-1){
+  if(depth>=RANKS.length || depth>endDepth) return [];
+  const rank=RANKS[depth];
+  return Array.from(d3.group(data,d=>d[rank]), ([key,subset])=>({
+    name:key, label:cleanRank(key,rank), rank, path:[...path,key], rows:subset,
+    children: depth<endDepth ? groupedNode(subset,depth+1,[...path,key],endDepth) : undefined
+  }));
+}
+function rowsForPath(data,path){
+  if(!path?.length) return data;
+  return data.filter(d=>path.every((key,i)=>d[RANKS[i]]===key));
+}
+function hierarchyFrom(data, focusPath=[], endRank="family"){
+  const endDepth=RANKS.indexOf(endRank);
+  if(endDepth<0) throw new Error(`Unknown end rank: ${endRank}`);
+  const viewRows=rowsForPath(data,focusPath);
+  if(!viewRows.length) return {root:null, viewRows};
+  let rootData;
+  if(focusPath.length){
+    const rank=RANKS[focusPath.length-1], key=focusPath.at(-1);
+    rootData={
+      name:key, label:cleanRank(key,rank), rank, path:[...focusPath], rows:viewRows,
+      children:focusPath.length-1<endDepth ? groupedNode(viewRows,focusPath.length,[...focusPath],endDepth) : undefined
+    };
+  } else {
+    rootData={name:"All taxa",label:"All taxa",rank:"root",path:[],rows:viewRows,children:groupedNode(viewRows,0,[],endDepth)};
+  }
+  const root=d3.hierarchy(rootData,d=>d.children);
+  root.each(n=>{ n.uid=n.data.path.join("|") || "root"; });
+  root.eachAfter(n=>{ n.n=n.data.rows.length; });
+  root.sort((a,b)=> (b.n-a.n) || d3.ascending(a.data.label,b.data.label));
+  return {root, viewRows};
+}
+function domainKey(node){ return node?.data?.rows?.[0]?.domain ?? null; }
+function pathFromNode(nodeOrUid){
+  if(nodeOrUid==null || nodeOrUid==="root") return [];
+  if(Array.isArray(nodeOrUid)) return nodeOrUid.slice(0,RANKS.length);
+  if(nodeOrUid?.data?.path) return [...nodeOrUid.data.path];
+  if(nodeOrUid?.path) return [...nodeOrUid.path];
+  if(typeof nodeOrUid==="string") return nodeOrUid.split("|").filter(Boolean).slice(0,RANKS.length);
+  throw new Error("showSubtree expects a D3 hierarchy node, taxonomy path array, or node uid string.");
+}
+function showSubtree(nodeOrUid){
+  const next=pathFromNode(nodeOrUid);
+  if(next.length && !rowsForPath(rows,next).length) throw new Error(`No taxon matches subtree path: ${next.join(" › ")}`);
+  // A programmatic focus can be deeper than the current terminal rank; expand the
+  // end rank just far enough so the requested node remains representable.
+  if(next.length && next.length-1>RANKS.indexOf(state.endRank)) state.endRank=RANKS[next.length-1];
+  state.focusPath=next;
+  render();
+}
+function setEndRank(rank){
+  rank=String(rank).toLowerCase();
+  const endDepth=RANKS.indexOf(rank);
+  if(endDepth<0) throw new Error(`setEndRank expects one of: ${RANKS.join(", ")}`);
+  state.endRank=rank;
+  // If the current subtree root is deeper than the requested terminal rank,
+  // move the focus up to that rank rather than creating an impossible view.
+  if(state.focusPath.length>endDepth+1) state.focusPath=state.focusPath.slice(0,endDepth+1);
+  render();
+}
+function resetSubtree(){ state.focusPath=[]; render(); }
+function goUpSubtree(){ if(state.focusPath.length){ state.focusPath=state.focusPath.slice(0,-1); render(); } }
+window.showSubtree=showSubtree;
+window.setEndRank=setEndRank;
+window.resetSubtree=resetSubtree;
+window.goUpSubtree=goUpSubtree;
+window.searchTaxa=searchTaxa;
+window.selectTaxon=(query)=>{ const hit=searchTaxa(query,1)[0]; if(!hit) throw new Error(`No taxon matches: ${query}`); selectTaxonSearch(hit); return hit; };
+
+function normalizeDeg(deg){
+  deg=Number(deg)||0;
+  deg%=360;
+  if(deg<0) deg+=360;
+  return deg;
+}
+function rotatedAngle(angle){
+  const tau=2*Math.PI;
+  let a=angle + state.rotationDeg*Math.PI/180;
+  a%=tau; if(a<0) a+=tau;
+  return a;
+}
+function updateRotatedLabelOrientation(){
+  const ctx=rotationContext;
+  if(!ctx?.terminalLabels) return;
+  ctx.terminalLabels
+    .attr("text-anchor",d=>rotatedAngle(d.x)>Math.PI?"end":"start")
+    .attr("transform",d=>{
+      const [x,y]=polar(d.x,labelR);
+      const base=d.x*180/Math.PI;
+      const flip=rotatedAngle(d.x)>Math.PI?180:0;
+      return `rotate(${base-90+flip},${x},${y})`;
+    });
+}
+function applyRotationVisual(){
+  const ctx=rotationContext;
+  if(!ctx?.rotor) return;
+  const deg=normalizeDeg(state.rotationDeg);
+  state.rotationDeg=deg;
+  // Always use the native SVG transform attribute. This keeps interaction,
+  // export, and browser rendering on one deterministic code path.
+  ctx.rotor.style("transform",null)
+    .attr("transform",`rotate(${deg},${CX},${CY})`);
+  updateRotatedLabelOrientation();
+}
+function setTreeRotation(deg){ state.rotationDeg=normalizeDeg(deg); applyRotationVisual(); return state.rotationDeg; }
+function resetTreeRotation(){ return setTreeRotation(0); }
+window.setTreeRotation=setTreeRotation;
+window.resetTreeRotation=resetTreeRotation;
+
+const rotateDrag=d3.drag()
+  .container(()=>svg.node())
+  .clickDistance(4)
+  .filter(event=>{
+    if(event.button!=null && event.button!==0) return false;
+    const [x,y]=d3.pointer(event,svg.node());
+    const r=Math.hypot(x-CX,y-CY);
+    return r>48 && r<labelR+85;
+  })
+  .on("start.rotate",event=>{
+    rotationDragState={lastAngle:Math.atan2(event.y-CY,event.x-CX)};
+    figure.classed("rotating",true);
+    tip.style("opacity",0);
+  })
+  .on("drag.rotate",event=>{
+    if(!rotationDragState) return;
+    const a=Math.atan2(event.y-CY,event.x-CX);
+    let delta=a-rotationDragState.lastAngle;
+    delta=Math.atan2(Math.sin(delta),Math.cos(delta));
+    state.rotationDeg=normalizeDeg(state.rotationDeg+delta*180/Math.PI);
+    rotationDragState.lastAngle=a;
+    applyRotationVisual();
+  })
+  .on("end.rotate",()=>{ rotationDragState=null; figure.classed("rotating",false); });
+svg.call(rotateDrag);
+figure.classed("rotate-enabled",true);
+
+function metricRows(rr, mode){
+  rr=rr||[];
+  if(mode==="aggregate"){
+    const sig=d3.sum(rr,d=>d.TotalLength), genome=d3.sum(rr,d=>d.GenomeSize);
+    return {signature:sig, genome, ratio:rr.length&&genome>0?sig/genome:NaN, n:rr.length};
+  }
+  return {
+    signature:rr.length ? (d3.median(rr,d=>d.TotalLength) ?? 0) : 0,
+    genome:rr.length ? (d3.median(rr,d=>d.GenomeSize) ?? 0) : 0,
+    ratio:rr.length ? (d3.median(rr,d=>Number.isFinite(d.ratio)?d.ratio:null) ?? NaN) : NaN,
+    n:rr.length
+  };
+}
+function metric(node, mode){ return metricRows(node.data.rows,mode); }
+function topDomain(n){ let x=n; while(x.depth>1)x=x.parent; return x.depth===1?x:null; }
+function ratioAlpha(t){
+  t=Math.max(0,Math.min(1,Number.isFinite(t)?t:0));
+  // Preserve a visible floor for zero/near-zero ratios while giving the upper
+  // range enough separation. This is the same perceptual strength mapping used
+  // by the earlier ratio-intensity treatment, now expressed as true alpha.
+  return RATIO_ALPHA_MIN + (1-RATIO_ALPHA_MIN)*Math.sqrt(t);
+}
+function colorInterpolator(t){
+  // Neutral preview of the alpha channel on white, used only by external callers.
+  return d3.interpolateRgb("#ffffff",RATIO_GREY)(ratioAlpha(t));
+}
+function domainRatioColor(base,t){
+  // Backward-compatible helper: same domain hue with the ratio encoded as alpha.
+  const c=d3.color(base||"#6f777a");
+  c.opacity=ratioAlpha(t);
+  return c.formatRgb();
+}
+function readableText(fill){ return d3.lab(fill).l>63 ? "#253034" : "#fff"; }
+function polar(angle,r){ return [CX+Math.sin(angle)*r, CY-Math.cos(angle)*r]; }
+function radialCurve(a,b){
+  const mid=(a.y+b.y)/2;
+  const p0=polar(a.x,a.y), p1=polar(a.x,mid), p2=polar(b.x,mid), p3=polar(b.x,b.y);
+  return `M${p0[0].toFixed(2)},${p0[1].toFixed(2)} C${p1[0].toFixed(2)},${p1[1].toFixed(2)} ${p2[0].toFixed(2)},${p2[1].toFixed(2)} ${p3[0].toFixed(2)},${p3[1].toFixed(2)}`;
+}
+function arcPath(r,a0,a1){
+  // SVG's single A command cannot represent a full 360-degree circle. When a
+  // subtree contains only one domain, d3.cluster() intentionally expands that
+  // domain across ~2pi; the small visual padding can push the requested span
+  // past 2pi and make SVG choose the alternate circle center. That produces the
+  // large displaced arc seen after focusing an internal node. Use two 180-degree
+  // arcs for full-circle spans and a normal single arc otherwise.
+  const TAU=2*Math.PI;
+  const span=Math.max(0,a1-a0);
+  if(span>=TAU-1e-3){
+    const p0=polar(a0,r), pm=polar(a0+Math.PI,r);
+    return `M${p0[0]},${p0[1]} A${r},${r} 0 1 1 ${pm[0]},${pm[1]} A${r},${r} 0 1 1 ${p0[0]},${p0[1]}`;
+  }
+  const p0=polar(a0,r),p1=polar(a1,r); const large=span>Math.PI?1:0;
+  return `M${p0[0]},${p0[1]} A${r},${r} 0 ${large} 1 ${p1[0]},${p1[1]}`;
+}
+function fmtBp(v){ return d3.format(".3~s")(v).replace("G","B"); }
+function fmtPct(v){ return Number.isFinite(v) ? d3.format(".1%")(v) : "n/a"; }
+function escHtml(v){ return String(v).replace(/[&<>"']/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","\'":"&#39;"}[ch])); }
+function shortLabel(v,n=58){ v=String(v); return v.length>n ? `${v.slice(0,n-1)}…` : v; }
+function terminalLabelSelection(terminals,count){
+  // Greedy priority labels with angular collision control. Start with one high-value
+  // terminal taxon per domain, then fill with globally high-signature terminal taxa.
+  const byDomain=d3.group(terminals,n=>domainKey(n)||"Other");
+  const priority=[];
+  for(const arr of byDomain.values()) priority.push(arr.slice().sort((a,b)=>b.m.signature-a.m.signature)[0]);
+  const seen=new Set(priority.filter(Boolean));
+  terminals.slice().sort((a,b)=>b.m.signature-a.m.signature).forEach(n=>{ if(!seen.has(n)){priority.push(n);seen.add(n);} });
+  const selected=[];
+  const minGap=Math.max(0.026, Math.min(0.050, (2*Math.PI)/(Math.max(18,count)*4.0)));
+  const circDist=(a,b)=>{ const d=Math.abs(a-b); return Math.min(d,2*Math.PI-d); };
+  for(const n of priority){
+    if(selected.length>=count) break;
+    if(selected.every(x=>circDist(x.x,n.x)>=minGap)) selected.push(n);
+  }
+  return new Set(selected);
+}
+function render(){
+  errorBox.style("display","none");
+  searchHighlightContext=null;
+  rotationContext=null;
+  tableTreeContext=null;
+  svg.selectAll("*").remove();
+  const style=svg.append("style").text(`
+    text{font-family:Arial,Helvetica,sans-serif;fill:#17191b}.hair{stroke:#dfe3e5;fill:none}.ring{stroke:#e2e5e6;stroke-width:1;stroke-dasharray:2.4 5;fill:none}
+    .link{fill:none;stroke-linecap:round}.node{stroke:#fff;stroke-width:1}.terminalbar{stroke-linecap:round}.terminallabel{font-size:9.5px;letter-spacing:.01em}.domainlabel{font-size:11px;font-weight:700}.ranklabel{font-size:9px;letter-spacing:.16em;fill:#626a6e;font-weight:700;stroke:#fff;stroke-width:7px;stroke-linejoin:round;paint-order:stroke fill}.small{font-size:10px;fill:#6f767a}.title{font-size:27px;font-weight:700;letter-spacing:-.015em}.subtitle{font-size:12px;fill:#5f666a}.legendtitle{font-size:10px;font-weight:700;letter-spacing:.08em}.legendtext{font-size:10px;fill:#5f666a}
+  `);
+  const defs=svg.append("defs");
+  const grad=defs.append("linearGradient").attr("id","ratioGrad").attr("x1","0%").attr("x2","100%");
+  [0,.25,.5,.75,1].forEach(v=>grad.append("stop")
+    .attr("offset",`${v*100}%`).attr("stop-color",RATIO_GREY).attr("stop-opacity",ratioAlpha(v)));
+  const {root,viewRows}=hierarchyFrom(rows,state.focusPath,state.endRank);
+  if(!root){ errorBox.text("The selected subtree is not present in the current dataset.").style("display","block"); return; }
+  const squash=squashPaths(rows);
+  const excludedViewRows=viewRows.filter(d=>rowIsExcludedOnly(d,squash));
+  const includedViewRows=viewRows.filter(d=>!rowIsExcludedOnly(d,squash));
+  const centerMetric=metricRows(includedViewRows,state.mode);
+  root.each(n=>n.m=metric(n,state.mode));
+  const maxDepth=d3.max(root.descendants(),d=>d.depth)||0;
+  const activeRadius=[0];
+  for(let i=1;i<=maxDepth;i++) activeRadius.push(TREE_RADIUS*i/maxDepth);
+  const cluster=d3.cluster().size([2*Math.PI,TREE_RADIUS])
+    .separation((a,b)=> domainKey(a)===domainKey(b) ? (a.parent===b.parent?1:1.35) : 5.5);
+  cluster(root);
+  root.each(n=>{ n.y=activeRadius[n.depth] ?? TREE_RADIUS; });
+
+  const domainCounts=Array.from(d3.rollup(rows,v=>v.length,d=>d.domain),([key,n])=>({key,n,label:cleanRank(key,"domain")}))
+    .sort((a,b)=>(b.n-a.n)||d3.ascending(a.label,b.label));
+  const domainColor=new Map(domainCounts.map((d,i)=>[d.key,DOMAIN_PALETTE[i%DOMAIN_PALETTE.length]]));
+  const visibleDomains=Array.from(d3.rollup(viewRows,v=>v.length,d=>d.domain),([key,n])=>({key,n,label:cleanRank(key,"domain")}))
+    .sort((a,b)=>(b.n-a.n)||d3.ascending(a.label,b.label));
+  const nodes=root.descendants().filter(d=>d.depth>0);
+  const terminalNodes=nodes.filter(d=>d.data.rank===state.endRank);
+  // Every genome row in the table must map to a terminal node that is actually
+  // displayed in the current tree. If the focused root itself is the selected
+  // end rank, the center node is the displayed terminal taxon.
+  const displayedTerminalNodes=root.data.rank===state.endRank ? [root] : terminalNodes;
+  const terminalPathKeys=new Set(displayedTerminalNodes.map(d=>pathKey(d.data.path)));
+  const tableViewRows=tableRowsForDisplayedTree(viewRows,terminalPathKeys);
+  const sigVals=(nodes.length?nodes:[root]).map(d=>d.m.signature).filter(Number.isFinite).sort(d3.ascending);
+  const p95=d3.quantile(sigVals,.95)||d3.max(sigVals)||1;
+  const terminalMax=d3.quantile(terminalNodes.map(d=>d.m.signature).sort(d3.ascending),.97)||1;
+  const sizeScale=d3.scaleSqrt().domain([0,p95]).range([2.3,12.5]).clamp(true);
+  const barScale=d3.scaleSqrt().domain([0,terminalMax]).range([2,barMax]).clamp(true);
+  const terminalLabels=terminalLabelSelection(terminalNodes,state.labelCount);
+  const endDepth=RANKS.indexOf(state.endRank);
+  const endRankLabel=state.endRank[0].toUpperCase()+state.endRank.slice(1);
+  const focusLabel=state.focusPath.length ? cleanRank(state.focusPath.at(-1),RANKS[state.focusPath.length-1]) : "All taxa";
+  const focusTrail=state.focusPath.map((key,i)=>cleanRank(key,RANKS[i]));
+  const focusTitle=shortLabel(focusLabel,58), focusCenter=shortLabel(focusLabel,44);
+  subtreeUp.property("disabled",state.focusPath.length===0);
+  subtreeReset.property("disabled",state.focusPath.length===0);
+  endRankSelect.property("value",state.endRank);
+
+  // Header
+  svg.append("text").attr("class","title").attr("x",72).attr("y",64).text(state.focusPath.length ? `GOTTCHA2 signature — ${focusTitle}` : "GOTTCHA2 signature");
+  svg.append("text").attr("class","subtitle").attr("x",72).attr("y",90)
+    .text(state.focusPath.length ? `Focused subtree: ${focusTrail.join(" › ")} • displayed through ${endRankLabel.toLowerCase()} • click any descendant node to focus further` : `Domain → ${endRankLabel.toLowerCase()} hierarchy • click any node to isolate its subtree • node area = signature length • node/bar hue = domain • node/bar alpha = signature/genome ratio`);
+  svg.append("text").attr("class","subtitle").attr("x",72).attr("y",110)
+    .text(state.mode==="median" ? "Medians across genomes within each taxon (robust to uneven sampling)." : "Aggregate view: summed signature length and summed signature / summed genome size within each taxon.");
+
+  const g=svg.append("g").attr("class","plot-base");
+  const rotor=g.append("g").attr("class","tree-rotor");
+  // Rank rings stay behind the rotating tree. Rank names are drawn later in a dedicated
+  // foreground layer so dense links/nodes can never cover them and remain readable while rotating.
+  g.selectAll("circle.rankring").data(activeRadius.slice(1)).join("circle")
+    .attr("class","ring").attr("cx",CX).attr("cy",CY).attr("r",d=>d);
+  const rankGuideData=[];
+  for(let depth=1;depth<=maxDepth;depth++){
+    const example=root.descendants().find(n=>n.depth===depth);
+    if(!example) continue;
+    const r=activeRadius[depth], rank=example.data.rank;
+    const [x,y]=polar(-0.035,r);
+    rankGuideData.push({depth,rank,x,y});
+  }
+
+  // Domain spans — stable domain colors are retained when zooming into a subtree.
+  if(root.height>0){
+    const leavesByDomain=d3.group(root.leaves(),d=>domainKey(d));
+    for(const [key,leaves] of leavesByDomain){
+      const a0=d3.min(leaves,x=>x.x)-.012, a1=d3.max(leaves,x=>x.x)+.012;
+      rotor.append("path").attr("d",arcPath(barBase-13,a0,a1)).attr("fill","none")
+        .attr("stroke",pathIsSquashed([key],squash)?SQUASH_GREY:(domainColor.get(key)||"#90979a")).attr("stroke-width",6).attr("stroke-linecap","round").attr("opacity",.72);
     }
+  }
+  const dg=svg.append("g").attr("transform","translate(1260,48)");
+  dg.append("text").attr("class","legendtitle").attr("x",0).attr("y",0).text("DOMAINS IN VIEW");
+  visibleDomains.forEach((d,i)=>{
+    const y=22+i*18, c=domainColor.get(d.key)||"#90979a";
+    dg.append("line").attr("x1",0).attr("x2",18).attr("y1",y-3).attr("y2",y-3).attr("stroke",c).attr("stroke-width",4).attr("stroke-linecap","round");
+    dg.append("circle").attr("cx",18).attr("cy",y-3).attr("r",3.4).attr("fill",c).attr("stroke","#fff").attr("stroke-width",.7);
+    dg.append("text").attr("class","legendtext").attr("x",27).attr("y",y).text(`${d.label}  n=${d.n}`);
+  });
 
-    function updateTree(selectedNode, allData) {
-        const treeData = buildCompleteTree(selectedNode, allData);
-        d3.select("#treeView").html("");
+  // Links
+  const links=nodes.map(d=>({source:d.parent,target:d}));
+  const baseLinkOpacity=d=>nodeIsSquashed(d.target,squash)?.52:(d.target.data.rank==="domain"?.62:.20);
+  const linkSel=rotor.append("g").selectAll("path").data(links,d=>d.target.uid).join("path")
+    .attr("class","link").attr("data-uid",d=>d.target.uid).attr("d",d=>radialCurve(d.source,d.target))
+    .attr("stroke",d=>nodeIsSquashed(d.target,squash)?SQUASH_GREY:(domainColor.get(domainKey(d.target))||"#90979a"))
+    .attr("stroke-width",d=>d.target.data.rank==="domain"?1.8:.72).attr("opacity",baseLinkOpacity);
 
-        const width = document.getElementById('treeView').offsetWidth;
-        const height = document.getElementById('treeView').offsetHeight;
+  // Terminal-rank corona. Hue is the exact domain swatch; ratio controls alpha.
+  // Keep hover/focus opacity separate from stroke-opacity so interaction never
+  // destroys the quantitative alpha encoding.
+  const bars=rotor.append("g").selectAll("line").data(terminalNodes,d=>d.uid).join("line")
+    .attr("class","terminalbar").attr("x1",d=>polar(d.x,barBase)[0]).attr("y1",d=>polar(d.x,barBase)[1])
+    .attr("x2",d=>polar(d.x,barBase+barScale(d.m.signature))[0]).attr("y2",d=>polar(d.x,barBase+barScale(d.m.signature))[1])
+    .attr("stroke",d=>nodeIsSquashed(d,squash)?SQUASH_GREY:(domainColor.get(domainKey(d))||"#90979a"))
+    .attr("stroke-opacity",d=>ratioAlpha(d.m.ratio)).attr("stroke-width",d=>nodeIsSquashed(d,squash)?2.25:1.85).attr("opacity",1);
 
-        const tree = d3.tree()
-            .size([height - 40, width - 160]);
+  // Nodes use the same exact categorical domain fill as “Domains in view”.
+  // Signature/genome is retained as fill alpha rather than changing the hue.
+  const nodeRadius=d=>d.data.rank==="domain"?Math.max(14,sizeScale(d.m.signature)+3):sizeScale(d.m.signature);
+  const baseNodeStroke=d=>nodeIsSquashed(d,squash)?"#777e82":"#fff";
+  const baseNodeStrokeWidth=d=>nodeIsSquashed(d,squash)?Math.max(1.4,d.data.rank==="domain"?2.1:1):(d.data.rank==="domain"?2.1:1);
+  const nodeSel=rotor.append("g").selectAll("circle").data(nodes,d=>d.uid).join("circle")
+    .attr("class","node").attr("data-uid",d=>d.uid).attr("cx",d=>polar(d.x,d.y)[0]).attr("cy",d=>polar(d.x,d.y)[1])
+    .attr("r",nodeRadius)
+    .attr("fill",d=>nodeIsSquashed(d,squash)?SQUASH_GREY:(domainColor.get(domainKey(d))||"#90979a"))
+    .attr("fill-opacity",d=>ratioAlpha(d.m.ratio))
+    .attr("stroke",baseNodeStroke).attr("stroke-width",baseNodeStrokeWidth)
+    .style("cursor","pointer");
 
-        const svg = d3.select("#treeView")
-            .append("svg")
-            .attr("width", width)
-            .attr("height", height)
-            .append("g")
-            .attr("transform", "translate(80,20)");
+  // Top terminal-rank labels
+  const terminalLabelSel=rotor.append("g").selectAll("text").data(terminalNodes.filter(d=>terminalLabels.has(d)),d=>d.uid).join("text")
+    .attr("class","terminallabel").attr("x",d=>polar(d.x,labelR)[0]).attr("y",d=>polar(d.x,labelR)[1])
+    .attr("dy","0.32em").attr("text-anchor",d=>rotatedAngle(d.x)>Math.PI?"end":"start")
+    .attr("transform",d=>{
+      const [x,y]=polar(d.x,labelR); const deg=d.x*180/Math.PI;
+      return `rotate(${deg-90+(rotatedAngle(d.x)>Math.PI?180:0)},${x},${y})`;
+    }).text(d=>d.data.label);
 
-        // Add drag behavior to SVG
-        const zoom = d3.zoom()
-            .scaleExtent([0.5, 2])
-            .on("zoom", (event) => {
-                svg.attr("transform", event.transform);
-            });
+  rotationContext={rotor,terminalLabels:terminalLabelSel};
+  applyRotationVisual();
 
-        // Apply zoom behavior to the SVG container, not the group
-        d3.select("#treeView svg").call(zoom);
+  // Center subtree-root circle follows the same domain-hue + ratio-alpha encoding.
+  // Its summary ratio intentionally excludes genomes designated Excluded only.
+  const excludedCount=excludedViewRows.length;
+  const centerColor=state.focusPath.length ? (nodeIsSquashed(root,squash)?SQUASH_GREY:(domainColor.get(domainKey(root))||"#6f777a")) : ALL_TAXA_COLOR;
+  const centerAlpha=state.focusPath.length ? ratioAlpha(centerMetric.ratio) : 1;
+  const centerDisplay=state.focusPath.length ? d3.interpolateRgb("#ffffff",centerColor)(centerAlpha) : centerColor;
+  const centerText=state.focusPath.length ? readableText(centerDisplay) : "#33383b";
+  const centerSubtext=state.focusPath.length ? (centerText==="#fff" ? "#eef2f3" : "#43565d") : "#555d61";
+  const centerRadius=excludedCount>0 ? (state.focusPath.length?38:36) : (state.focusPath.length?29:25);
+  const titleY=excludedCount>0 ? CY-9 : CY-2;
+  const countY=excludedCount>0 ? CY+4 : CY+11;
+  const centerStroke=state.focusPath.length?centerColor:"#c7cbcd";
+  const centerCircle=g.append("circle").attr("class","center-node").attr("cx",CX).attr("cy",CY).attr("r",centerRadius).attr("fill",centerColor)
+    .attr("fill-opacity",centerAlpha).attr("stroke",centerStroke).attr("stroke-opacity",state.focusPath.length?.9:1).attr("stroke-width",2);
+  tableTreeContext={nodeSel,bars,root,centerCircle,centerStroke,baseNodeStroke,baseNodeStrokeWidth,nodeIsSquashed,squash};
+  g.append("text").attr("x",CX).attr("y",titleY).attr("text-anchor","middle").attr("fill",centerText).attr("font-size",8.5).attr("font-weight",700).text(state.focusPath.length ? root.data.rank.toUpperCase() : "ALL TAXA");
+  g.append("text").attr("x",CX).attr("y",countY).attr("text-anchor","middle").attr("fill",centerSubtext).attr("font-size",8.5).text(`n=${viewRows.length}`);
+  if(excludedCount>0){
+    g.append("text").attr("x",CX).attr("y",CY+17).attr("text-anchor","middle").attr("fill",centerSubtext).attr("font-size",7.2).attr("font-weight",700).text(`Excluded only: ${excludedCount}`);
+  }
+  if(state.focusPath.length){
+    g.append("text").attr("x",CX).attr("y",CY+52).attr("text-anchor","middle").attr("font-size",11).attr("font-weight",700).text(focusCenter);
+    g.append("text").attr("class","small").attr("x",CX).attr("y",CY+68).attr("text-anchor","middle").text(`${fmtBp(centerMetric.signature)} bp • ${fmtPct(centerMetric.ratio)} signature/genome`);
+    if(excludedCount>0) g.append("text").attr("class","small").attr("x",CX).attr("y",CY+82).attr("text-anchor","middle").text(`ratio excludes ${excludedCount} Excluded-only genome${excludedCount===1?"":"s"}`);
+  }
 
-        // Create hierarchy and store initial positions
-        const root = d3.hierarchy(treeData);
-        root.x0 = height / 2;
-        root.y0 = 0;
+  // Legends inside SVG so exports remain self-explanatory.
+  const lg=svg.append("g").attr("transform","translate(72,1460)");
+  lg.append("text").attr("class","legendtitle").attr("x",0).attr("y",0).text("SIGNATURE LENGTH");
+  const sizeExamples=[.12,.45,1].map(f=>p95*f);
+  let xx=8;
+  sizeExamples.forEach((v,i)=>{ const r=sizeScale(v); lg.append("circle").attr("cx",xx+r).attr("cy",28).attr("r",r).attr("fill","#fff").attr("stroke","#4f565a"); lg.append("text").attr("class","legendtext").attr("x",xx+2*r+6).attr("y",32).text(fmtBp(v)); xx += 2*r+62; });
+  lg.append("line").attr("x1",0).attr("x2",74).attr("y1",59).attr("y2",59).attr("stroke","#7e8589").attr("stroke-width",2).attr("stroke-linecap","round");
+  lg.append("text").attr("class","legendtext").attr("x",84).attr("y",63).text(`${endRankLabel.toLowerCase()} corona: longer radial tick = longer signature (√ scale)`);
 
-        // Update tree function
-        function update(source) {
-            const duration = 750;
+  const rg=svg.append("g").attr("transform","translate(1110,1460)");
+  rg.append("text").attr("class","legendtitle").attr("x",0).attr("y",0).text("SIGNATURE / GENOME");
+  rg.append("rect").attr("x",0).attr("y",17).attr("width",330).attr("height",12).attr("fill","url(#ratioGrad)");
+  [0,.25,.5,.75,1].forEach(v=>{ const x=330*v; rg.append("line").attr("x1",x).attr("x2",x).attr("y1",31).attr("y2",36).attr("stroke","#6b7275"); rg.append("text").attr("class","legendtext").attr("x",x).attr("y",50).attr("text-anchor",v===0?"start":v===1?"end":"middle").text(`${v*100}%`); });
+  rg.append("text").attr("class","legendtext").attr("x",0).attr("y",71).text("grey alpha ramp = ratio • the same alpha is applied to domain-colored nodes and bars");
+  rg.append("line").attr("x1",0).attr("x2",22).attr("y1",91).attr("y2",91).attr("stroke",SQUASH_GREY).attr("stroke-width",5).attr("stroke-linecap","round");
+  rg.append("text").attr("class","legendtext").attr("x",30).attr("y",95).text('grey hue = Excluded only taxon or fully excluded subtree (ratio alpha retained)');
 
-            // Compute the new tree layout
-            const nodes = tree(root);
-            const descendants = nodes.descendants();
-            const links = nodes.links();
+  // Search highlighting is a non-encoding overlay: a white halo plus a thin
+  // charcoal ring preserves the domain hue and ratio alpha underneath. It is
+  // populated only for 4+ typed characters and only for nodes in this view.
+  const searchLayer=rotor.append("g").attr("class","search-highlight-layer").style("pointer-events","none");
+  searchHighlightContext={
+    layer:searchLayer,
+    nodes:state.focusPath.length ? [root,...nodes] : nodes,
+    root,
+    centerRadius,
+    nodeRadius,
+    nodeSel,
+    terminalLabelSel,
+    baseNodeStroke,
+    baseNodeStrokeWidth
+  };
+  updateSearchHighlights(taxonSearch.property("value"));
 
-            // Normalize for fixed-depth
-            descendants.forEach(d => {
-                d.y = d.depth * 180;
-            });
+  // Rank names are the final SVG layer, not merely the final layer inside the tree group.
+  // A white text halo makes them readable without a rectangular label box and guarantees
+  // links, circles, corona bars, and legends already drawn cannot cover the rank names.
+  const rankLayer=svg.append("g").attr("class","rank-label-layer").style("pointer-events","none");
+  rankLayer.selectAll("text").data(rankGuideData).join("text")
+    .attr("class","ranklabel").attr("x",d=>d.x+10).attr("y",d=>d.y+1)
+    .text(d=>d.rank.toUpperCase());
 
-            // Update the nodes
-            const node = svg.selectAll(".node")
-                .data(descendants, d => d.data.taxid);
+  function showTip(event,d){
+    const path=d.data.path.map((key,i)=>cleanRank(key,RANKS[i])).join(" › ");
+    const squashLine=nodeIsSquashed(d,squash)?'<br><span class="k">Database role</span> Excluded only (grey override)':'';
+    tip.html(`<b>${escHtml(d.data.label)}</b><br><span class="k">Rank</span> ${escHtml(d.data.rank)}<br><span class="k">Genomes</span> ${d.m.n.toLocaleString()}<br><span class="k">Signature</span> ${fmtBp(d.m.signature)} bp<br><span class="k">Genome size</span> ${fmtBp(d.m.genome)} bp<br><span class="k">Signature / genome</span> ${fmtPct(d.m.ratio)}${squashLine}<div class="path">${escHtml(path)}</div>`)
+      .style("left",`${event.clientX+14}px`).style("top",`${event.clientY+14}px`).style("opacity",1);
+    const keep=new Set(d.ancestors().map(x=>x.uid));
+    linkSel.attr("opacity",x=>keep.has(x.target.uid)?.86:(x.target.data.rank==="domain"?.16:.06)).attr("stroke-width",x=>keep.has(x.target.uid)?2.1:(x.target.data.rank==="domain"?1.4:.6));
+    nodeSel.attr("opacity",x=>keep.has(x.uid)||x===d?1:.35);
+    bars.attr("opacity",x=>x===d?1:.22);
+  }
+  function hideTip(){
+    tip.style("opacity",0);
+    linkSel.attr("opacity",baseLinkOpacity).attr("stroke-width",d=>d.target.data.rank==="domain"?1.8:.72);
+    nodeSel.attr("opacity",1); bars.attr("opacity",1);
+  }
+  function focusOnClick(event,d){ event.stopPropagation(); hideTip(); showSubtree(d); }
+  nodeSel.on("mousemove",showTip).on("mouseleave",hideTip).on("click",focusOnClick);
+  bars.on("mousemove",showTip).on("mouseleave",hideTip).on("click",focusOnClick).style("cursor","pointer");
 
-            // Add tooltip div if it doesn't exist
-            const tooltip = d3.select("#tooltip");
+  const counts=RANKS.map(r=>new Set(viewRows.map(d=>d[r])).size);
+  const focusStatus=state.focusPath.length ? ` · focus: ${focusTrail.join(" › ")} · drag to rotate` : " · click a node to focus · drag to rotate";
+  const terminalCount=counts[endDepth];
+  const terminalWord=state.endRank;
+  const squashVisible=terminalNodes.filter(d=>nodeIsSquashed(d,squash)).length;
+  const squashStatus=squashVisible?` · ${squashVisible} Excluded-only terminal taxa`:"";
+  status.text(`${tableViewRows.length.toLocaleString()} genomes · ${counts[0]} domains · ${displayedTerminalNodes.length} ${terminalWord}${displayedTerminalNodes.length===1?"":"s"} shown${squashStatus}${focusStatus}`);
+  renderGenomeTable(tableViewRows,squash);
+}
 
-            // Enter new nodes
-            const nodeEnter = node.enter()
-                .append("g")
-                .attr("class", d => {
-                    let classes = "node";
-                    if (d._children) classes += " node--collapsed";
-                    if (d._children || d.children) classes += " node--has-children";
-                    return classes;
-                })
-                .attr("transform", d => `translate(${source.y0},${source.x0})`)
-                .on("click", (event, d) => {
-                    toggleChildren(d);
-                    update(d);
-                })
-                .on("mouseover", (event, d) => {
-                    // Find full node data
-                    const nodeData = allData.find(item => item.Taxid === d.data.taxid);
-                    
-                    // Create tooltip content
-                    const tooltipContent = `
-                        <strong>Rank:</strong> ${nodeData.Level || 'N/A'}<br>
-                        <strong>Name:</strong> ${nodeData.Name}<br>
-                        <strong>Taxid:</strong> ${nodeData.Taxid}<br>
-                        <strong>Parent:</strong> ${nodeData.Parent_taxid}<br>
-                        <strong>Num Of Seq:</strong> ${nodeData.NumOfSeq || 'N/A'}<br>
-                        <strong>Max:</strong> ${nodeData.Max || 'N/A'}<br>
-                        <strong>Min:</strong> ${nodeData.Min || 'N/A'}<br>
-                        <strong>Total Length:</strong> ${nodeData.TotalLength || 'N/A'}<br>
-                        <strong>Children:</strong> ${d.children ? d.children.length : d._children ? d._children.length : 0}
-                    `;
-                    
-                    tooltip.html(tooltipContent)
-                        .style("left", (event.pageX + 10) + "px")
-                        .style("top", (event.pageY - 10) + "px")
-                        .style("opacity", 1);
-                })
-                .on("mouseout", () => {
-                    tooltip.style("opacity", 0);
-                })
-                .on("mousemove", (event) => {
-                    tooltip
-                        .style("left", (event.pageX + 10) + "px")
-                        .style("top", (event.pageY - 10) + "px");
-                });
-
-            // Add Circle for the nodes
-            nodeEnter.append("circle")
-                .attr("r", 6)
-                .style("fill", d => {
-                    if (d.data.taxid === selectedNode.Taxid) return "darkorange";
-                    if (findAncestors(selectedNode, allData).some(a => a.Taxid === d.data.taxid)) return "#a6cee3";
-                    if (d._children) return "#ff5555"; // Red for collapsed nodes
-                    return "#fff";
-                });
-
-            // UPDATE
-            const nodeUpdate = node.merge(nodeEnter)
-                .transition()
-                .duration(duration)
-                .attr("class", d => {
-                    let classes = "node";
-                    if (d._children) classes += " node--collapsed";
-                    if (d._children || d.children) classes += " node--has-children";
-                    return classes;
-                })
-                .attr("transform", d => `translate(${d.y},${d.x})`);
-
-            // Add labels
-            nodeEnter.append("text")
-                .attr("dy", ".35em")
-                .attr("x", d => d.children || d._children ? -10 : 10)
-                .style("text-anchor", d => d.children || d._children ? "end" : "start")
-                .style("alignment-baseline", d => (d.depth > 0 && (d._children || d.children)) ? "hanging" : "baseline")
-                .text(d => {
-                    const nameParts = d.data.name.split(" - ");
-                    return nameParts[nameParts.length - 1];
-                });
-
-            // Update the node attributes and style
-            nodeUpdate.select("circle")
-                .attr("r", 6)
-                .style("fill", d => {
-                    if (d.data.taxid === selectedNode.Taxid) return "darkorange";
-                    if (findAncestors(selectedNode, allData).some(a => a.Taxid === d.data.taxid)) return "#a6cee3";
-                    if (d._children) return "#ff5555"; // Red for collapsed nodes
-                    return "#fff";
-                });
-
-            // Remove any exiting nodes
-            const nodeExit = node.exit()
-                .transition()
-                .duration(duration)
-                .attr("transform", d => `translate(${source.y},${source.x})`)
-                .remove();
-
-            // Update the links
-            const link = svg.selectAll(".link")
-                .data(links, d => d.target.data.taxid);
-
-            // Enter any new links
-            const linkEnter = link.enter()
-                .insert("path", "g")
-                .attr("class", "link")
-                .attr("d", d3.linkHorizontal()
-                    .x(d => source.y0)
-                    .y(d => source.x0));
-
-            // UPDATE
-            link.merge(linkEnter)
-                .transition()
-                .duration(duration)
-                .attr("d", d3.linkHorizontal()
-                    .x(d => d.y)
-                    .y(d => d.x));
-
-            // Remove any exiting links
-            link.exit()
-                .transition()
-                .duration(duration)
-                .attr("d", d3.linkHorizontal()
-                    .x(d => source.y)
-                    .y(d => d.x))
-                .remove();
-
-            // Store the old positions for transition
-            descendants.forEach(d => {
-                d.x0 = d.x;
-                d.y0 = d.y;
-            });
-        }
-
-        // Initialize display
-        update(root);
+function serializeSvg(){
+  const clone=svg.node().cloneNode(true); clone.setAttribute("xmlns","http://www.w3.org/2000/svg");
+  const rotor=clone.querySelector(".tree-rotor");
+  if(rotor){
+    rotor.style.removeProperty("transform");
+    rotor.setAttribute("transform",`rotate(${normalizeDeg(state.rotationDeg)},${CX},${CY})`);
+  }
+  return new XMLSerializer().serializeToString(clone);
+}
+function downloadBlob(blob,name){ const a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download=name; document.body.appendChild(a); a.click(); setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},100); }
+d3.select("#saveSvg").on("click",()=>downloadBlob(new Blob([serializeSvg()],{type:"image/svg+xml;charset=utf-8"}),"taxonomy_signature_radial.svg"));
+d3.select("#savePng").on("click",()=>{
+  const txt=serializeSvg(), blob=new Blob([txt],{type:"image/svg+xml;charset=utf-8"}), url=URL.createObjectURL(blob), img=new Image();
+  img.onload=()=>{ const c=document.createElement("canvas"); c.width=2400;c.height=2400; const ctx=c.getContext("2d"); ctx.fillStyle="#fff";ctx.fillRect(0,0,c.width,c.height);ctx.drawImage(img,0,0,c.width,c.height);URL.revokeObjectURL(url);c.toBlob(b=>downloadBlob(b,"taxonomy_signature_radial.png"),"image/png");}; img.src=url;
+});
+d3.select("#mode").on("change",function(){state.mode=this.value;render();});
+endRankSelect.on("change",function(){setEndRank(this.value);});
+d3.select("#labels").on("change",function(){state.labelCount=+this.value;render();});
+taxonSearch.on("input",function(){ renderTaxonSearch(this.value); })
+  .on("keydown",function(event){
+    if(event.key==="ArrowDown" && searchMatches.length){ event.preventDefault(); searchActive=Math.min(searchMatches.length-1,searchActive+1); updateSearchActive(); }
+    else if(event.key==="ArrowUp" && searchMatches.length){ event.preventDefault(); searchActive=Math.max(0,searchActive-1); updateSearchActive(); }
+    else if(event.key==="Enter" && searchMatches.length){ event.preventDefault(); selectTaxonSearch(searchMatches[searchActive>=0?searchActive:0]); }
+    else if(event.key==="Escape"){ closeTaxonSearch(); this.blur(); }
+  })
+  .on("focus",function(){ if(this.value.trim()) renderTaxonSearch(this.value); });
+d3.select(document).on("mousedown.taxon-search",event=>{
+  const wrap=document.querySelector(".search-wrap"); if(wrap && !wrap.contains(event.target)) closeTaxonSearch();
+});
+subtreeUp.on("click",goUpSubtree);
+subtreeReset.on("click",resetSubtree);
+d3.selectAll("#genomeTable th").on("click",function(){
+  const key=this.dataset.key;
+  if(!key) return;
+  if(tableState.sortKey===key) tableState.sortDir=tableState.sortDir==="asc"?"desc":"asc";
+  else { tableState.sortKey=key; tableState.sortDir=(key==="TotalLength"||key==="GenomeSize"||key==="ratio")?"desc":"asc"; }
+  tableState.page=0;
+  renderGenomeTable();
+});
+tableSearch.on("input",function(){ tableState.query=this.value; tableState.page=0; renderGenomeTable(); });
+tablePageSize.on("change",function(){ tableState.pageSize=+this.value||100; tableState.page=0; renderGenomeTable(); });
+tablePrev.on("click",()=>{ if(tableState.page>0){ tableState.page--; renderGenomeTable(); } });
+tableNext.on("click",()=>{ tableState.page++; renderGenomeTable(); });
+d3.select("#fileInput").on("change",function(){
+  const f=this.files?.[0];
+  if(!f) return;
+  const reader=new FileReader();
+  reader.onload=()=>{
+    try{
+      const parsed=d3.tsvParse(reader.result);
+      installRows(parsed, f.name);
+    }catch(e){
+      errorBox.text(e.message).style("display","block");
     }
-
-    function mergeTrees(nodes, allData) {
-        // Find all unique ancestors for all selected nodes
-        const allAncestors = nodes.map(node => {
-            const ancestors = findAncestors(node, allData);
-            return [...ancestors, node];
-        });
-
-        // Find the common root
-        const commonAncestors = allAncestors.reduce((common, current) => {
-            return common.filter(node => 
-                current.some(n => n.Taxid === node.Taxid)
-            );
-        }, allAncestors[0] || []);
-
-        // Create artificial root node if no common ancestors
-        const rootNode = commonAncestors[0] || {
-            Name: "Root",
-            Taxid: "root",
-            children: []
-        };
-
-        // Initialize tree with root node
-        let treeData = {
-            name: rootNode.Name,
-            taxid: rootNode.Taxid,
-            children: []
-        };
-
-        // Modified addPathToTree to handle paths without common ancestors
-        function addPathToTree(path) {
-            let current = treeData;
-            // Skip common ancestor if it exists
-            const startIndex = rootNode.Taxid === "root" ? 0 : 
-                             path.findIndex(node => node.Taxid === rootNode.Taxid) + 1;
-            
-            for (let i = startIndex; i < path.length; i++) {
-                const node = path[i];
-                let child = current.children.find(c => c.taxid === node.Taxid);
-                
-                if (!child) {
-                    child = {
-                        name: node.Name,
-                        taxid: node.Taxid,
-                        children: []
-                    };
-                    current.children.push(child);
-                }
-                current = child;
-            }
-        }
-
-        // Add all paths to the tree
-        allAncestors.forEach(path => addPathToTree(path));
-
-        // Rest of existing mergeTrees code...
-        function addSelectedNodeChildren(tree, selectedNodes) {
-            if (selectedNodes.some(node => node.Taxid === tree.taxid)) {
-                const children = allData.filter(row => row.Parent_taxid === tree.taxid);
-                tree.children.push(...children.map(child => ({
-                    name: child.Name,
-                    taxid: child.Taxid,
-                    children: []
-                })));
-            }
-            tree.children.forEach(child => addSelectedNodeChildren(child, selectedNodes));
-        }
-
-        addSelectedNodeChildren(treeData, nodes);
-        return treeData;
-    }
-
-    function updateTreeWithNodes(selectedNodes, allData) {
-        if (!selectedNodes || selectedNodes.length === 0) return;
-
-        // Use merged tree structure instead of separate trees
-        const treeData = mergeTrees(selectedNodes, allData);
-
-        d3.select("#treeView").html("");
-        const width = document.getElementById('treeView').offsetWidth;
-        const height = document.getElementById('treeView').offsetHeight;
-
-        const tree = d3.tree().size([height - 40, width - 160]);
-        const svg = d3.select("#treeView")
-            .append("svg")
-            .attr("width", width)
-            .attr("height", height)
-            .append("g")
-            .attr("transform", "translate(80,20)");
-
-        // Add drag behavior
-        const zoom = d3.zoom()
-            .scaleExtent([0.5, 2])
-            .on("zoom", (event) => {
-                svg.attr("transform", event.transform);
-            });
-
-        // Apply zoom behavior to the SVG container
-        d3.select("#treeView svg").call(zoom);
-
-        const root = d3.hierarchy(treeData);
-        root.x0 = height / 2;
-        root.y0 = 0;
-
-        // Update node colors in the existing update function
-        function update(source) {
-            const duration = 300;
-
-            // Compute the new tree layout
-            const nodes = tree(root);
-            const descendants = nodes.descendants();
-            const links = nodes.links();
-
-            // Normalize for fixed-depth
-            descendants.forEach(d => {
-                d.y = d.depth * 180;
-            });
-
-            // Update the nodes
-            const node = svg.selectAll(".node")
-                .data(descendants, d => d.data.taxid);
-
-            // Add tooltip div if it doesn't exist
-            const tooltip = d3.select("#tooltip");
-
-            // Enter new nodes
-            const nodeEnter = node.enter()
-                .append("g")
-                .attr("class", d => {
-                    let classes = "node";
-                    if (d._children) classes += " node--collapsed";
-                    if (d._children || d.children) classes += " node--has-children";
-                    if (d.depth > 0 && (d._children || d.children)) classes += " node--internal";
-                    return classes;
-                })
-                .attr("transform", d => `translate(${source.y0},${source.x0})`)
-                .on("click", (event, d) => {
-                    toggleChildren(d);
-                    update(d);
-                })
-                .on("mouseover", (event, d) => {
-                    // Find full node data
-                    const nodeData = allData.find(item => item.Taxid === d.data.taxid);
-                    
-                    // Create tooltip content
-                    const tooltipContent = `
-                        <strong>Rank:</strong> ${nodeData.Level || 'N/A'}<br>
-                        <strong>Name:</strong> ${nodeData.Name}<br>
-                        <strong>Taxid:</strong> ${nodeData.Taxid}<br>
-                        <strong>Parent:</strong> ${nodeData.Parent_taxid}<br>
-                        <strong>Num Of Seq:</strong> ${nodeData.NumOfSeq || 'N/A'}<br>
-                        <strong>Max:</strong> ${nodeData.Max || 'N/A'}<br>
-                        <strong>Min:</strong> ${nodeData.Min || 'N/A'}<br>
-                        <strong>Total Length:</strong> ${nodeData.TotalLength || 'N/A'}<br>
-                        <strong>Children:</strong> ${d.children ? d.children.length : d._children ? d._children.length : 0}
-                    `;
-                    
-                    tooltip.html(tooltipContent)
-                        .style("left", (event.pageX + 10) + "px")
-                        .style("top", (event.pageY - 10) + "px")
-                        .style("opacity", 1);
-                })
-                .on("mouseout", () => {
-                    tooltip.style("opacity", 0);
-                })
-                .on("mousemove", (event) => {
-                    tooltip
-                        .style("left", (event.pageX + 10) + "px")
-                        .style("top", (event.pageY - 10) + "px");
-                });
-
-            // Add Circle for the nodes
-            nodeEnter.append("circle")
-                .attr("r", 6)
-                .style("fill", d => {
-                    if (selectedNodes.some(node => node.Taxid === d.data.taxid)) return "darkorange";
-                    if (d._children) return "#ff5555"; // Red for collapsed nodes
-                    return "#fff";
-                });
-
-            // UPDATE
-            const nodeUpdate = node.merge(nodeEnter)
-                .transition()
-                .duration(duration)
-                .attr("class", d => {
-                    let classes = "node";
-                    if (d._children) classes += " node--collapsed";
-                    if (d._children || d.children) classes += " node--has-children";
-                    return classes;
-                })
-                .attr("transform", d => `translate(${d.y},${d.x})`);
-
-            // Add labels
-            nodeEnter.append("text")
-                .attr("dy", ".35em")
-                .attr("x", d => d.children || d._children ? -10 : 10)
-                .style("text-anchor", d => d.children || d._children ? "end" : "start")
-                .style("alignment-baseline", d => (d.depth > 0 && (d._children || d.children)) ? "hanging" : "baseline")
-                .text(d => {
-                    const nameParts = d.data.name.split(" - ");
-                    return nameParts[nameParts.length - 1];
-                });
-
-            // Update the node attributes and style
-            nodeUpdate.select("circle")
-                .attr("r", 6)
-                .style("fill", d => {
-                    if (selectedNodes.some(node => node.Taxid === d.data.taxid)) return "darkorange";
-                    if (d._children) return "#ff5555"; // Red for collapsed nodes
-                    return "#fff";
-                });
-
-            // Remove any exiting nodes
-            const nodeExit = node.exit()
-                .transition()
-                .duration(duration)
-                .attr("transform", d => `translate(${source.y},${source.x})`)
-                .remove();
-
-            // Update the links
-            const link = svg.selectAll(".link")
-                .data(links, d => d.target.data.taxid);
-
-            // Enter any new links
-            const linkEnter = link.enter()
-                .insert("path", "g")
-                .attr("class", "link")
-                .attr("d", d3.linkHorizontal()
-                    .x(d => source.y0)
-                    .y(d => source.x0));
-
-            // UPDATE
-            link.merge(linkEnter)
-                .transition()
-                .duration(duration)
-                .attr("d", d3.linkHorizontal()
-                    .x(d => d.y)
-                    .y(d => d.x));
-
-            // Remove any exiting links
-            link.exit()
-                .transition()
-                .duration(duration)
-                .attr("d", d3.linkHorizontal()
-                    .x(d => source.y)
-                    .y(d => d.x))
-                .remove();
-
-            // Store the old positions for transition
-            descendants.forEach(d => {
-                d.x0 = d.x;
-                d.y0 = d.y;
-            });
-        }
-
-        update(root);
-    }
-
-    function showLoading() {
-        document.getElementById('loadingOverlay').style.display = 'flex';
-    }
-
-    function hideLoading() {
-        document.getElementById('loadingOverlay').style.display = 'none';
-    }
-
-    function toggleTreeView() {
-      const treeContainer = document.getElementById('treeView');
-      const gridContainer = document.getElementById('myGrid');
-      const toggleButton = document.getElementById('toggleTree');
-      
-      if (treeContainer.style.display === 'none') {
-          treeContainer.style.display = 'block';
-          gridContainer.classList.add('with-tree');
-          toggleButton.textContent = 'Toggle';
-      } else {
-          treeContainer.style.display = 'none';
-          gridContainer.classList.remove('with-tree');
-          toggleButton.textContent = 'Toggle';
-      }
-      
-      setTimeout(() => {
-          gridOptions.api.sizeColumnsToFit();
-      }, 300);
-    }
-
-    // Add event listener for toggle button
-    document.getElementById('toggleTree').addEventListener('click', toggleTreeView);
-
-    // Reset function to clear tree and deselect all rows
-    function resetTreeAndSelections() {
-      // Clear the tree view but keep the container
-      d3.select("#treeView").html("");
-      
-      // Deselect all rows in the grid
-      if (window.grid) {
-        window.grid.deselectAll();
-        
-        // Clear all filters
-        window.grid.setFilterModel(null);
-        
-        // Trigger filter changed event to update stats
-        window.grid.onFilterChanged();
-      }
-    }
-
-    // Add event listener for the reset button
-    document.getElementById('resetButton').addEventListener('click', resetTreeAndSelections);
-
-    function updateDBLevelStats(data) {
-        const counts = {};
-        let total = 0;
-        
-        // Clear previous stats first
-        const container = document.getElementById('dbLevelStats');
-        container.innerHTML = '';
-        
-        // Count occurrences of each Level
-        data.forEach(item => {
-            if (!item) return; // Skip null/undefined items
-            const level = item.Level || 'Unknown';
-            counts[level] = (counts[level] || 0) + 1;
-            total++;
-        });
-
-        // Add total count first
-        const totalDiv = document.createElement('div');
-        totalDiv.className = 'db-level-item';
-        totalDiv.innerHTML = `Showing <span class="db-level-count">${total.toLocaleString()}</span>`;
-        container.appendChild(totalDiv);
-
-        // Add individual level counts sorted by count
-        Object.entries(counts)
-            .sort(([, a], [b]) => b - a)
-            .forEach(([level, count]) => {
-                const div = document.createElement('div');
-                div.className = 'db-level-item';
-                div.innerHTML = `${level} <span class="db-level-count">${count.toLocaleString()}</span>`;
-                container.appendChild(div);
-            });
-    }
-  </script>
+  };
+  reader.readAsText(f);
+});
+if(!window.d3){
+  document.querySelector("#error").textContent="D3 failed to load. Connect to the internet or download D3 v7.9.0 locally and change the script src.";
+  document.querySelector("#error").style.display="block";
+}else{
+  loadDefaultTsv();
+}
+</script>
 </body>
 </html>
