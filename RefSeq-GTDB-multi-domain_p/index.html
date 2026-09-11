@@ -156,16 +156,16 @@
         <thead><tr>
           <th data-key="Name" data-type="text"><button class="sort-button" type="button">Genome <span class="sort-arrow"></span></button></th>
           <th data-key="Taxid" data-type="text"><button class="sort-button" type="button">Accession <span class="sort-arrow"></span></button></th>
-          <th data-key="domain" data-type="text"><button class="sort-button" type="button">Domain <span class="sort-arrow"></span></button></th>
-          <th data-key="phylum" data-type="text"><button class="sort-button" type="button">Phylum <span class="sort-arrow"></span></button></th>
-          <th data-key="class" data-type="text"><button class="sort-button" type="button">Class <span class="sort-arrow"></span></button></th>
-          <th data-key="order" data-type="text"><button class="sort-button" type="button">Order <span class="sort-arrow"></span></button></th>
-          <th data-key="family" data-type="text"><button class="sort-button" type="button">Family <span class="sort-arrow"></span></button></th>
-          <th data-key="genus" data-type="text"><button class="sort-button" type="button">Genus <span class="sort-arrow"></span></button></th>
-          <th data-key="species" data-type="text"><button class="sort-button" type="button">Species <span class="sort-arrow"></span></button></th>
           <th data-key="TotalLength" data-type="number"><button class="sort-button" type="button">Signature (bp) <span class="sort-arrow"></span></button></th>
           <th data-key="GenomeSize" data-type="number"><button class="sort-button" type="button">Genome/Original size (bp) <span class="sort-arrow"></span></button></th>
           <th data-key="ratio" data-type="number"><button class="sort-button" type="button">Signature / genome <span class="sort-arrow"></span></button></th>
+          <th data-key="species" data-type="text"><button class="sort-button" type="button">Species <span class="sort-arrow"></span></button></th>
+          <th data-key="genus" data-type="text"><button class="sort-button" type="button">Genus <span class="sort-arrow"></span></button></th>
+          <th data-key="family" data-type="text"><button class="sort-button" type="button">Family <span class="sort-arrow"></span></button></th>
+          <th data-key="order" data-type="text"><button class="sort-button" type="button">Order <span class="sort-arrow"></span></button></th>
+          <th data-key="class" data-type="text"><button class="sort-button" type="button">Class <span class="sort-arrow"></span></button></th>
+          <th data-key="phylum" data-type="text"><button class="sort-button" type="button">Phylum <span class="sort-arrow"></span></button></th>
+          <th data-key="domain" data-type="text"><button class="sort-button" type="button">Domain <span class="sort-arrow"></span></button></th>
           <th data-key="role" data-type="text"><button class="sort-button" type="button">Database role <span class="sort-arrow"></span></button></th>
         </tr></thead>
         <tbody></tbody>
@@ -524,10 +524,10 @@ function renderGenomeTable(viewRows=tableState.viewRows,squash=squashPaths(rows)
       const r=d3.select(this);
       r.append("td").attr("class","genome-name").attr("title",d.Name||"").text(d.Name||d.Taxid||`Genome ${d.__i+1}`);
       r.append("td").text(d.Taxid||"");
-      for(const rank of INPUT_RANKS) r.append("td").text(cleanRank(d[rank],rank));
       r.append("td").attr("class","numeric").text(d3.format(",")(d.TotalLength));
       r.append("td").attr("class","numeric").text(d3.format(",")(d.GenomeSize));
       r.append("td").attr("class","numeric").text(fmtPct(d.ratio));
+      for(const rank of [...INPUT_RANKS].reverse()) r.append("td").text(cleanRank(d[rank],rank));
       const role=r.append("td");
       if(rowIsExcludedOnly(d,squash)) role.append("span").attr("class","role-pill").text("Excluded only");
       else role.text("Included");
