@@ -83,6 +83,15 @@
       </select>
     </div>
     <div class="control">
+      <label for="coronaMetric">Corona metric</label>
+      <select id="coronaMetric">
+        <option value="signature" selected>Signature length</option>
+        <option value="genome">Genome/original size</option>
+        <option value="ratio">Signature / genome ratio</option>
+        <option value="n">Genome count</option>
+      </select>
+    </div>
+    <div class="control">
       <label for="endRank">End rank</label>
       <select id="endRank">
         <option value="domain">Domain</option>
@@ -155,7 +164,7 @@
           <th data-key="genus" data-type="text"><button class="sort-button" type="button">Genus <span class="sort-arrow"></span></button></th>
           <th data-key="species" data-type="text"><button class="sort-button" type="button">Species <span class="sort-arrow"></span></button></th>
           <th data-key="TotalLength" data-type="number"><button class="sort-button" type="button">Signature (bp) <span class="sort-arrow"></span></button></th>
-          <th data-key="GenomeSize" data-type="number"><button class="sort-button" type="button">Genome size (bp) <span class="sort-arrow"></span></button></th>
+          <th data-key="GenomeSize" data-type="number"><button class="sort-button" type="button">Genome/Original size (bp) <span class="sort-arrow"></span></button></th>
           <th data-key="ratio" data-type="number"><button class="sort-button" type="button">Signature / genome <span class="sort-arrow"></span></button></th>
           <th data-key="role" data-type="text"><button class="sort-button" type="button">Database role <span class="sort-arrow"></span></button></th>
         </tr></thead>
@@ -181,7 +190,7 @@ const W=1600,H=1600,CX=800,CY=815;
 const TREE_RADIUS = 490;
 const barBase = 515, barMax = 78, labelR = 610;
 let rows = [];
-let state = {mode:"median", labelCount:32, focusPath:[], endRank:"family", rotationDeg:0};
+let state = {mode:"median", coronaMetric:"signature", labelCount:32, focusPath:[], endRank:"family", rotationDeg:0};
 const svg=d3.select("#chart"), tip=d3.select("#tip"), status=d3.select("#status"), errorBox=d3.select("#error");
 const figure=d3.select(".figure");
 const subtreeUp=d3.select("#subtreeUp"), subtreeReset=d3.select("#subtreeReset"), endRankSelect=d3.select("#endRank");
@@ -235,18 +244,17 @@ function installRows(parsed, sourceName="TSV"){
 
 function defaultTsvFilename(){
   const pathname=decodeURIComponent(window.location.pathname || "");
-  const htmlName=(pathname.split("/").pop() || "taxonomy_signature_radial_d3.html");
+  const htmlName=(pathname.split("/").pop() || "index.html");
   const stem=htmlName.replace(/\.html?$/i,"");
   return `${stem}.tsv`;
 }
 
 async function loadDefaultTsv(){
-  const filename=defaultTsvFilename();
+  const filename=new URLSearchParams(window.location.search).get("data")?.trim() || defaultTsvFilename();
   status.text(`Loading ${filename}…`);
   errorBox.text("").style("display","none");
   try{
     const url=new URL(filename, window.location.href);
-    url.search="";
     url.hash="";
     const response=await fetch(url.href,{cache:"no-store"});
     if(!response.ok) throw new Error(`HTTP ${response.status} ${response.statusText}`.trim());
@@ -803,9 +811,15 @@ function render(){
   const tableViewRows=tableRowsForDisplayedTree(viewRows,terminalPathKeys);
   const sigVals=(nodes.length?nodes:[root]).map(d=>d.m.signature).filter(Number.isFinite).sort(d3.ascending);
   const p95=d3.quantile(sigVals,.95)||d3.max(sigVals)||1;
-  const terminalMax=d3.quantile(terminalNodes.map(d=>d.m.signature).sort(d3.ascending),.97)||1;
+  const coronaLabel=d3.select("#coronaMetric option:checked").text();
+  const coronaValue=d=>d.m[state.coronaMetric];
+  const coronaValues=terminalNodes.map(coronaValue).filter(Number.isFinite).sort(d3.ascending);
+  const ratioCorona=state.coronaMetric==="ratio";
+  const terminalMax=ratioCorona ? Math.max(1,d3.max(coronaValues)||0) : (d3.quantile(coronaValues,.97)||1);
   const sizeScale=d3.scaleSqrt().domain([0,p95]).range([2.3,12.5]).clamp(true);
-  const barScale=d3.scaleSqrt().domain([0,terminalMax]).range([2,barMax]).clamp(true);
+  const barScale=(ratioCorona?d3.scaleLinear():d3.scaleSqrt()).domain([0,terminalMax]).range([2,barMax]).clamp(true);
+  const barLength=d=>Number.isFinite(coronaValue(d)) ? barScale(coronaValue(d)) : 2;
+  svg.attr("aria-label",`Radial taxonomy dendrogram encoding signature length by node size, ${coronaLabel.toLowerCase()} by radial bar length, taxonomic domain by node and bar color, signature-to-genome ratio by node and bar alpha, and Excluded-only taxa in grey.`);
   const terminalLabels=terminalLabelSelection(terminalNodes,state.labelCount);
   const endDepth=RANKS.indexOf(state.endRank);
   const endRankLabel=state.endRank[0].toUpperCase()+state.endRank.slice(1);
@@ -864,12 +878,12 @@ function render(){
     .attr("stroke",d=>nodeIsSquashed(d.target,squash)?SQUASH_GREY:(domainColor.get(domainKey(d.target))||"#90979a"))
     .attr("stroke-width",d=>d.target.data.rank==="domain"?1.8:.72).attr("opacity",baseLinkOpacity);
 
-  // Terminal-rank corona. Hue is the exact domain swatch; ratio controls alpha.
+  // Terminal-rank corona. The selected metric controls length; ratio controls alpha.
   // Keep hover/focus opacity separate from stroke-opacity so interaction never
   // destroys the quantitative alpha encoding.
   const bars=rotor.append("g").selectAll("line").data(terminalNodes,d=>d.uid).join("line")
     .attr("class","terminalbar").attr("x1",d=>polar(d.x,barBase)[0]).attr("y1",d=>polar(d.x,barBase)[1])
-    .attr("x2",d=>polar(d.x,barBase+barScale(d.m.signature))[0]).attr("y2",d=>polar(d.x,barBase+barScale(d.m.signature))[1])
+    .attr("x2",d=>polar(d.x,barBase+barLength(d))[0]).attr("y2",d=>polar(d.x,barBase+barLength(d))[1])
     .attr("stroke",d=>nodeIsSquashed(d,squash)?SQUASH_GREY:(domainColor.get(domainKey(d))||"#90979a"))
     .attr("stroke-opacity",d=>ratioAlpha(d.m.ratio)).attr("stroke-width",d=>nodeIsSquashed(d,squash)?2.25:1.85).attr("opacity",1);
 
@@ -931,7 +945,7 @@ function render(){
   let xx=8;
   sizeExamples.forEach((v,i)=>{ const r=sizeScale(v); lg.append("circle").attr("cx",xx+r).attr("cy",28).attr("r",r).attr("fill","#fff").attr("stroke","#4f565a"); lg.append("text").attr("class","legendtext").attr("x",xx+2*r+6).attr("y",32).text(fmtBp(v)); xx += 2*r+62; });
   lg.append("line").attr("x1",0).attr("x2",74).attr("y1",59).attr("y2",59).attr("stroke","#7e8589").attr("stroke-width",2).attr("stroke-linecap","round");
-  lg.append("text").attr("class","legendtext").attr("x",84).attr("y",63).text(`${endRankLabel.toLowerCase()} corona: longer radial tick = longer signature (√ scale)`);
+  lg.append("text").attr("class","legendtext").attr("x",84).attr("y",63).text(`${endRankLabel.toLowerCase()} corona: ${coronaLabel.toLowerCase()} (${ratioCorona?"linear":"√"} scale)`);
 
   const rg=svg.append("g").attr("transform","translate(1110,1460)");
   rg.append("text").attr("class","legendtitle").attr("x",0).attr("y",0).text("SIGNATURE / GENOME");
@@ -969,7 +983,7 @@ function render(){
   function showTip(event,d){
     const path=d.data.path.map((key,i)=>cleanRank(key,RANKS[i])).join(" › ");
     const squashLine=nodeIsSquashed(d,squash)?'<br><span class="k">Database role</span> Excluded only (grey override)':'';
-    tip.html(`<b>${escHtml(d.data.label)}</b><br><span class="k">Rank</span> ${escHtml(d.data.rank)}<br><span class="k">Genomes</span> ${d.m.n.toLocaleString()}<br><span class="k">Signature</span> ${fmtBp(d.m.signature)} bp<br><span class="k">Genome size</span> ${fmtBp(d.m.genome)} bp<br><span class="k">Signature / genome</span> ${fmtPct(d.m.ratio)}${squashLine}<div class="path">${escHtml(path)}</div>`)
+    tip.html(`<b>${escHtml(d.data.label)}</b><br><span class="k">Rank</span> ${escHtml(d.data.rank)}<br><span class="k">Genomes</span> ${d.m.n.toLocaleString()}<br><span class="k">Signature</span> ${fmtBp(d.m.signature)} bp<br><span class="k">Genome/Original size</span> ${fmtBp(d.m.genome)} bp<br><span class="k">Signature / genome</span> ${fmtPct(d.m.ratio)}${squashLine}<div class="path">${escHtml(path)}</div>`)
       .style("left",`${event.clientX+14}px`).style("top",`${event.clientY+14}px`).style("opacity",1);
     const keep=new Set(d.ancestors().map(x=>x.uid));
     linkSel.attr("opacity",x=>keep.has(x.target.uid)?.86:(x.target.data.rank==="domain"?.16:.06)).attr("stroke-width",x=>keep.has(x.target.uid)?2.1:(x.target.data.rank==="domain"?1.4:.6));
@@ -1011,6 +1025,7 @@ d3.select("#savePng").on("click",()=>{
   img.onload=()=>{ const c=document.createElement("canvas"); c.width=2400;c.height=2400; const ctx=c.getContext("2d"); ctx.fillStyle="#fff";ctx.fillRect(0,0,c.width,c.height);ctx.drawImage(img,0,0,c.width,c.height);URL.revokeObjectURL(url);c.toBlob(b=>downloadBlob(b,"taxonomy_signature_radial.png"),"image/png");}; img.src=url;
 });
 d3.select("#mode").on("change",function(){state.mode=this.value;render();});
+d3.select("#coronaMetric").on("change",function(){state.coronaMetric=this.value;render();});
 endRankSelect.on("change",function(){setEndRank(this.value);});
 d3.select("#labels").on("change",function(){state.labelCount=+this.value;render();});
 taxonSearch.on("input",function(){ renderTaxonSearch(this.value); })
